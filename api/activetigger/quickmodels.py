@@ -147,6 +147,8 @@ class QuickModels:
         # default parameters
         if model_params is None:
             model_params = self.available_models[model_type].model_dump()
+        optimize = bool(model_params.get("optimize"))
+        model_params = {k: v for k, v in model_params.items() if k != "optimize"}
         if model_type in MODELS_WITHOUT_BALANCE:
             balance_classes = False
 
@@ -180,6 +182,7 @@ class QuickModels:
             exclude_labels=exclude_labels,
             test_size=test_size,
             retrain=retrain,
+            optimize=optimize,
             random_seed=config.random_seed,
             dataset="train",
         )
@@ -191,8 +194,11 @@ class QuickModels:
         Add computed model in the database
         """
         model_path = self.path.joinpath(computing_task.inputs.name)
+        with open(model_path / "model.pkl", "rb") as file:
+            final_params = pickle.load(file).model_params
         params = {
             **computing_task.inputs.model_params,
+            **final_params,
             "exclude_labels": computing_task.inputs.exclude_labels,
         }
 

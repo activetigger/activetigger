@@ -24,11 +24,13 @@ from activetigger.datamodels import (
 from activetigger.functions import get_metrics_multiclass
 from activetigger.monitoring import TaskTimer
 from celery.exceptions import TaskRevokedError
+from joblib import parallel_config
 from scipy.stats import entropy
 from sklearn.base import BaseEstimator
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import (
+    GridSearchCV,
     KFold,
     cross_val_predict,
 )
@@ -57,12 +59,32 @@ class TrainMLMultiClassInputs(TaskInputs[str]):
     exclude_labels: list[str] = []
     test_size: float = 0.2
     retrain: bool = False
+    optimize: bool = False
     random_seed: int = 42
     dataset: str = "train"
 
 
 # models for which balance_classes is not supported
 MODELS_WITHOUT_BALANCE = ("knn", "multi_naivebayes")
+
+PARAM_GRIDS = {
+    "logistic-l1": {"C": [0.01, 0.1, 1, 10, 100]},
+    "logistic-l2": {"C": [0.01, 0.1, 1, 10, 100]},
+    "knn": {"n_neighbors": [3, 5, 7, 9]},
+    "multi_naivebayes": {"alpha": [0.1, 0.5, 1.0, 2.0]},
+}
+
+
+MIN_ANNOTATIONS_PER_CLASS = 10
+
+
+SKLEARN_TO_PYDANTIC = {
+    "logistic-l1": {"C": "costLogL1"},
+    "logistic-l2": {"C": "costLogL2"},
+    "knn": {},
+    "randomforest": {},
+    "multi_naivebayes": {},
+}
 
 
 def build_model(
@@ -126,6 +148,64 @@ def build_model(
     raise ValueError(f"Unknown model type: {model_type}")
 
 
+def _randomforest_grid(n_features: int, max_candidate: int = 256) -> dict[str, list]:
+    """Candidate max_features values (mtry), derived from the feature count"""
+    candidates = [
+        max(1, int(n_features**0.5)),
+        max(1, int(math.log2(n_features))) if n_features > 1 else 1,
+        max(1, int(n_features / 3)),
+        n_features,
+    ]
+    ceiling = min(n_features, max_candidate)
+    values = sorted({v for v in candidates if 1 <= v <= ceiling})
+    return {"max_features": values}
+
+
+def optimize_hyperparameters(
+    model_type: str,
+    X_train: pd.DataFrame,
+    Y_train: pd.Series,
+    balance_classes: bool,
+    cv: int = 10,
+    n_jobs: int = -1,
+    model_params: dict | None = None,
+    min_per_class: int = MIN_ANNOTATIONS_PER_CLASS,
+) -> dict:
+    """Grid-search the best hyperparameters, or {} if the data is too small"""
+    model_params = model_params if model_params is not None else {}
+
+    if model_type == "randomforest":
+        param_grid = _randomforest_grid(X_train.shape[1])
+    elif model_type in PARAM_GRIDS:
+        param_grid = PARAM_GRIDS[model_type]
+    else:
+        return {}
+
+    counts = Y_train.value_counts()
+    if len(counts) < 2 or counts.min() < min_per_class:
+        return {}
+
+    cv = min(cv, int(counts.min()))
+
+    base_estimator, _ = build_model(model_type, model_params, balance_classes)
+    if base_estimator.get_params().get("n_jobs") is not None:
+        base_estimator.set_params(n_jobs=1)
+
+    search = GridSearchCV(
+        estimator=base_estimator,
+        param_grid=param_grid,
+        scoring="f1_macro",
+        cv=cv,
+        n_jobs=n_jobs,
+        refit=False,
+    )
+    with parallel_config(backend="threading"):
+        search.fit(X_train, Y_train)
+
+    rename = SKLEARN_TO_PYDANTIC[model_type]
+    return {rename.get(k, k): v for k, v in search.best_params_.items()}
+
+
 class TrainMLMultiClass:
     """
     Fit a sklearn model
@@ -155,6 +235,7 @@ class TrainMLMultiClass:
         self.model_path = inputs.path.joinpath(inputs.name)
         self.work_path = inputs.path.joinpath(f"{inputs.name}.tmp")
         self.retrain = inputs.retrain
+        self.optimize = inputs.optimize
         self.scheme = inputs.scheme
         self.features = inputs.features
         self.labels = inputs.labels
@@ -332,7 +413,8 @@ class TrainMLMultiClass:
 
     def __run(self) -> EventsDict:
         task_timer = TaskTimer(
-            compulsory_steps=["setup", "train", "evaluate", "save_files"], optional_steps=["cv10"]
+            compulsory_steps=["setup", "train", "evaluate", "save_files"],
+            optional_steps=["hyperparameters", "cv10"],
         )
 
         task_timer.start("setup")
@@ -340,6 +422,23 @@ class TrainMLMultiClass:
 
         X_train, X_test, Y_train, Y_test = self.__split_set(self.X_f, self.Y_f, self.test_size)
         task_timer.stop("setup")
+
+        self._check_cancelled()
+
+        if self.optimize:
+            task_timer.start("hyperparameters")
+            best_params = optimize_hyperparameters(
+                self.model_type,
+                X_train,
+                Y_train,
+                self.balance_classes,
+                model_params=self.model_params,
+            )
+            if best_params:
+                self.model, self.model_params = build_model(
+                    self.model_type, {**self.model_params, **best_params}, self.balance_classes
+                )
+            task_timer.stop("hyperparameters")
 
         self._check_cancelled()
 
