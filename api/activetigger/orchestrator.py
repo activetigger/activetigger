@@ -228,6 +228,9 @@ class Orchestrator:
 
         project.dir = self.path.joinpath(project_slug)
 
+        # the error of a previous attempt must not be read as this one's
+        self.creation_errors.pop(project_slug, None)
+
         # start a create project task
         task_inputs = CreateProjectTaskInputs(
             image_project=getattr(project, "kind", "text") == "image",
@@ -550,16 +553,17 @@ class Orchestrator:
 
                 #  creation / duplication lifecycle
                 if ct.kind == "create_project" and ct.project_slug:
-                    if event.reason in ("stopped", "lost", "error"):
-                        self.creation_errors[ct.project_slug] = (
-                            "Project creation stopped by user"
-                            if event.stopped_by_user
-                            else f"Creation lost ({event.error_message})"
-                        )
-                        project = self.projects.get(ct.project_slug)
-                        if project is not None:
-                            project.status = "error"
-                            project.errors.add(self.creation_errors[ct.project_slug])
+                    if event.reason == "stopped":
+                        creation_error = "Project creation stopped by user"
+                    elif event.reason == "error":
+                        creation_error = event.error_message or "Project creation failed"
+                    else:
+                        creation_error = f"Creation lost ({event.error_message})"
+                    self.creation_errors[ct.project_slug] = creation_error
+                    project = self.projects.get(ct.project_slug)
+                    if project is not None:
+                        project.status = "error"
+                        project.errors.add(creation_error)
                     self.clean_unfinished_project(project_slug=ct.project_slug)
 
                 #  training lifecycle: killed/lost training leaves a phantom row
@@ -682,6 +686,7 @@ class Orchestrator:
         target_static = f"{config.data_path}/projects/static/{target_slug}"
         has_static = Path(source_static).exists()
 
+        self.creation_errors.pop(target_slug, None)
         try:
             self.task_registry.start_task(
                 DuplicateProjectTask.name,

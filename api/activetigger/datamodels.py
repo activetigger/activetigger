@@ -709,7 +709,7 @@ class TaskComputing(BaseModel, Generic[TaskInputsGeneric]):
     user: str  # duplicated from input
     project_slug: str | None  # duplicated from input
     inputs: TaskInputsGeneric
-    stopping: bool = False # stop requested
+    stopping: bool = False  # stop requested
     # abortable_celery_task: bool | None = None # can be deduce from name > celery_app registry > class isinstance(Abortable)
     # temp_files should be registered in the Task class
 
@@ -729,8 +729,6 @@ class TaskEndedEvent:
     error_message: str | None = None
     # only meaningful for reason="finished": worker-reported events
     events: EventsModel | None = None
-    # user-requested stop flag (stop_signal), surfaced for all reasons
-    stopped_by_user: bool = False
 
 
 TaskEndObserver = Callable[[TaskEndedEvent], None]

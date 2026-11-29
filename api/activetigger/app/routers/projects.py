@@ -312,13 +312,16 @@ def get_project_status(
         slug = slugify(project_name)
         project_status = orchestrator.check_project_status(slug)
 
-        if project_status in ["duplicating", "creating", "not existing"]:
+        if project_status in ["duplicating", "creating"]:
             return project_status
 
-        # if creation failed, return the error (consumed once)
+        # if creation failed, return the error (consumed once); a failed
+        # creation is cleaned up, so this comes before "not existing"
         if slug in orchestrator.creation_errors:
             error_msg = orchestrator.creation_errors.pop(slug)
             return f"error: {error_msg}"
+        if project_status == "not existing":
+            return project_status
         # we could return up or down here
         return "existing"
 

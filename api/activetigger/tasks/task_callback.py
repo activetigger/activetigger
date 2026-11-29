@@ -111,6 +111,7 @@ class TaskCallback(ABC):
             orchestrator.task_registry.on_task_end(task_id, reason="stopped")
             return
 
+        project_manager: Project | None = None
         try:
             project_manager = (
                 cls.get_project_manager(computing_task.project_slug)
@@ -127,7 +128,6 @@ class TaskCallback(ABC):
                 specific_message = None
                 print(f"Error in failure hook of {cls.task_name} ({task_id}): {ex}")
 
-            # TODO: how to surface error for orchestrator scope tasks which does not have a project manager ?
             if project_manager:
                 project_manager.status = "error"
                 if specific_message:
@@ -175,7 +175,12 @@ class TaskCallback(ABC):
                         f"Error for process {cls.task_name} : {task_report.exception}"
                     )
         finally:
-            orchestrator.task_registry.on_task_end(task_id, reason="error")
+            # without a project to show it, the orchestrator surfaces the error
+            orchestrator.task_registry.on_task_end(
+                task_id,
+                reason="error",
+                error_message=None if project_manager else task_report.exception,
+            )
 
     @classmethod
     @abstractmethod
