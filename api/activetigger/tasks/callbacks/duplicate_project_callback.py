@@ -53,7 +53,7 @@ class DuplicateProjectCallback(TaskCallback):
         task_input = computing_task.inputs
         target_slug = task_input.target_slug
         cls._clean_target(task_input.target_dir, task_input.target_static_dir)
-        if "Process interrupted by user" in task_report.exception:
+        if computing_task.stopping or task_report.exception_type == "TaskRevokedError":
             orchestrator.creation_errors[target_slug] = "Duplication cancelled"
         else:
             orchestrator.creation_errors[target_slug] = (

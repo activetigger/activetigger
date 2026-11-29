@@ -27,8 +27,8 @@ def _report(task_name, exception="boom"):
     )
 
 
-def _task(**inputs):
-    return SimpleNamespace(inputs=SimpleNamespace(**inputs))
+def _task(stopping=False, **inputs):
+    return SimpleNamespace(stopping=stopping, inputs=SimpleNamespace(**inputs))
 
 
 @pytest.mark.parametrize("task_name", sorted(all_callbacks.task_callbacks))
@@ -112,3 +112,55 @@ def test_duplicate_failure_cleans_target(tmp_path, client):
     assert not target_dir.exists() and not target_static.exists()
     errors = get_orchestrator().creation_errors
     assert errors.pop("copy-slug") == "Duplication failed: boom"
+
+
+def test_stopped_duplication_is_cleaned_and_reported_cancelled(tmp_path, client):
+    """A stopped task still runs its failure hook, and ends as stopped, not as an error"""
+    from task_manager.tasks.callback_tasks import FailureCallbackPayload
+
+    from activetigger.datamodels import TaskComputing
+
+    orchestrator = get_orchestrator()
+    target_dir = tmp_path.joinpath("copy")
+    target_dir.mkdir()
+    orchestrator.task_registry._computing_tasks["dup"] = TaskComputing(
+        id="dup",
+        callback_id="callback",
+        kind="duplicate_project",
+        user="root",
+        project_slug="copy-slug",
+        stopping=True,
+        inputs=DuplicateProjectTaskInputs(
+            user="root",
+            project_slug="copy-slug",
+            source_slug="source",
+            target_slug="copy-slug",
+            username="root",
+            source_dir=tmp_path,
+            target_dir=target_dir,
+            source_static_dir=None,
+            target_static_dir=None,
+            target_params={},
+        ),
+    )
+    reasons: list[str] = []
+    orchestrator.task_registry.subscribe_task_end(lambda event: reasons.append(event.reason))
+    try:
+        DuplicateProjectCallback.on_failure(
+            FailureCallbackPayload(
+                task_id="dup",
+                task_name="duplicate_project",
+                report=TaskFailureReportForCallback(
+                    exception="",
+                    exception_type="TaskRevokedError",
+                    task_name="duplicate_project",
+                ),
+            )
+        )
+    finally:
+        orchestrator.task_registry._observers.pop()
+
+    assert reasons == ["stopped"]
+    assert not target_dir.exists()
+    assert orchestrator.creation_errors.pop("copy-slug") == "Duplication cancelled"
+    assert orchestrator.task_registry.get_computing_task("dup") is None

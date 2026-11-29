@@ -105,9 +105,7 @@ class TaskCallback(ABC):
             return
 
         # a stopped task is not an error, whatever it raised while stopping
-        if computing_task.stopping or task_report.exception_type == "TaskRevokedError":
-            orchestrator.task_registry.on_task_end(task_id, reason="stopped")
-            return
+        stopped = computing_task.stopping or task_report.exception_type == "TaskRevokedError"
 
         project_manager: Project | None = None
         try:
@@ -125,6 +123,10 @@ class TaskCallback(ABC):
             except Exception as ex:
                 specific_message = None
                 print(f"Error in failure hook of {cls.task_name} ({task_id}): {ex}")
+
+            # the hook cleaned what the task left behind, nothing to report
+            if stopped:
+                return
 
             if project_manager:
                 project_manager.status = "error"
@@ -173,12 +175,15 @@ class TaskCallback(ABC):
                         f"Error for process {cls.task_name} : {task_report.exception}"
                     )
         finally:
-            # without a project to show it, the orchestrator surfaces the error
-            orchestrator.task_registry.on_task_end(
-                task_id,
-                reason="error",
-                error_message=None if project_manager else task_report.exception,
-            )
+            if stopped:
+                orchestrator.task_registry.on_task_end(task_id, reason="stopped")
+            else:
+                # without a project to show it, the orchestrator surfaces the error
+                orchestrator.task_registry.on_task_end(
+                    task_id,
+                    reason="error",
+                    error_message=None if project_manager else task_report.exception,
+                )
 
     @classmethod
     @abstractmethod
