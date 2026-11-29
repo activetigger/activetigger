@@ -26,8 +26,8 @@ class ComputeBertopicCallback(TaskCallback):
     # a run killed before its own cleanup must not leave a half-written run directory,
     # but a run this task did not create (name already taken) must be kept
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
-        path_run = project_manager.bertopic.path.joinpath("runs", task_report.task_args[0]["name"])
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
+        path_run = project_manager.bertopic.path.joinpath("runs", computing_task.inputs.name)
         owner = path_run.joinpath(RUN_OWNER_FILE)
         if owner.exists() and owner.read_text().strip() == task_id:
             shutil.rmtree(path_run)

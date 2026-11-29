@@ -74,6 +74,6 @@ class AddEvalsetCallback(TaskCallback):
 
     # the frontend matches the error on "add_evalset_<dataset>" (old in-process message)
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
-        dataset = task_report.task_args[0]["dataset"]
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
+        dataset = computing_task.inputs.dataset
         return f"Error in add_evalset_{dataset} : {task_report.exception}"

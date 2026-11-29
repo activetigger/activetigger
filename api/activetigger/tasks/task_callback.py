@@ -118,7 +118,14 @@ class TaskCallback(ABC):
                 and TaskRegistry.task_scope(cls.task_name) == "project"
                 else None
             )
-            specific_message = cls.on_failure_task_specific(task_id, task_report, project_manager)
+            # a raising hook must not hide the error from the user
+            try:
+                specific_message = cls.on_failure_task_specific(
+                    task_id, task_report, project_manager, computing_task
+                )
+            except Exception as ex:
+                specific_message = None
+                print(f"Error in failure hook of {cls.task_name} ({task_id}): {ex}")
 
             # TODO: how to surface error for orchestrator scope tasks which does not have a project manager ?
             if project_manager:
@@ -177,6 +184,7 @@ class TaskCallback(ABC):
         task_id: str,
         task_report: TaskFailureReportForCallback,
         project_manager: Project | None,
+        computing_task: TaskComputing,
     ) -> str | None:
         """Specific callback for failure case. If a specific message is return it will replace the generic exception."""
         return None

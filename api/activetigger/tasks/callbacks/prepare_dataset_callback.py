@@ -21,5 +21,5 @@ class PrepareDatasetCallback(TaskCallback):
         logger.info(f"prepare dataset {task_id} done: {task_result}")
 
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
         logger.info(f"prepare dataset {task_id} failed: {task_report.exception}")

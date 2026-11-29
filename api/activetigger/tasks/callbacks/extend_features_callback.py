@@ -24,5 +24,5 @@ class ExtendFeaturesCallback(TaskCallback):
 
     # a failed extension leaves a features file with the pre-eval-set shape
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
         project_manager._recover_features_after_failed_extension()

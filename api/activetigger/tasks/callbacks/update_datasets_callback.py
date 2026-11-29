@@ -57,5 +57,5 @@ class UpdateDatasetsCallback(TaskCallback):
             project_manager.projections.clear_projections()
 
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
         return None

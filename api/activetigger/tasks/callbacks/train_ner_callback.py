@@ -33,8 +33,8 @@ class TrainNerCallback(TaskCallback):
 
     # a failed training must not leave a half-registered model in the database
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
-        model_name = task_report.task_args[0]["model_name"]
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
+        model_name = computing_task.inputs.model_name
         # project scope task always receive a populated project_manager
         project_manager = cast(Project, project_manager)
         project_manager.db_manager.language_models_service.delete_model(

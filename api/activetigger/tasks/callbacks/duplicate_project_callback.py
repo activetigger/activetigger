@@ -48,11 +48,11 @@ class DuplicateProjectCallback(TaskCallback):
             orchestrator.creation_errors[target_slug] = f"DB duplication failed: {e}"
 
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
         orchestrator = get_orchestrator()
-        task_input = task_report.task_args[0]
-        target_slug = task_input["target_slug"]
-        cls._clean_target(task_input["target_dir"], task_input.get("target_static_dir"))
+        task_input = computing_task.inputs
+        target_slug = task_input.target_slug
+        cls._clean_target(task_input.target_dir, task_input.target_static_dir)
         if "Process interrupted by user" in task_report.exception:
             orchestrator.creation_errors[target_slug] = "Duplication cancelled"
         else:
