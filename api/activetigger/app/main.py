@@ -304,10 +304,14 @@ def stop_process(
         raise HTTPException(status_code=400, detail="You must provide a unique_id or a kind")
     try:
         orchestrator = get_orchestrator()
-        if unique_id is not None and kind is None:
+        if unique_id is not None:
             test_rights(ServerAction.MANAGE_SERVER, current_user.username)
             orchestrator.task_registry.stop_task_by_id(unique_id)
-        if project_slug is not None:
+        elif project_slug is None:
+            raise HTTPException(
+                status_code=400, detail="A project_slug is required to stop tasks by kind"
+            )
+        else:
             # rights already checked
             # define the processes to kill
             task_names: list[TaskNames] | None = None
@@ -333,7 +337,7 @@ def stop_process(
             )
         orchestrator.log_action(
             current_user.username,
-            f"STOP PROCESS: {kind if kind is not None else unique_id}",
+            f"STOP PROCESS: {unique_id if unique_id is not None else kind}",
             "general",
         )
     except (HTTPException, APIError, OverflowError):

@@ -4,7 +4,7 @@ import requests
 from celery import Task
 from celery.result import AsyncResult
 from celery.utils.log import get_task_logger
-from openai import BaseModel
+from pydantic import BaseModel
 
 from task_manager import config
 from task_manager.active_tigger_task import QueueName
@@ -44,8 +44,8 @@ class TaskResultForCallback[R](BaseModel):
 
 def _post_callback(url: str, payload: BaseModel) -> None:
     """
-    Deliver a callback to the API; retried on network errors and 5xx, never on 4xx.
-    Returns False once abandoned (logged as an error, the worker log is then the only trace).
+    Deliver a callback to the API. Network errors and 5xx raise CallbackDeliveryError
+    so the task is retried; a 4xx is logged and dropped, a retry would not change it.
     """
     logger = get_task_logger("callback")
     logger.info(f"Sending callback {url} {payload}")
@@ -57,6 +57,9 @@ def _post_callback(url: str, payload: BaseModel) -> None:
     except requests.RequestException as e:
         logger.error(f"Callback {url} rejected: {type(e).__name__}:{e} ")
         raise CallbackDeliveryError(f"{type(e).__name__}: {e}") from e
+    if 400 <= response.status_code < 500:
+        logger.error(f"Callback {url} refused: {response.status_code} - {response.text[:300]}")
+        return
     if not response.ok:
         logger.info(f"Callback response: {response.status_code} - {response.text}")
         raise CallbackDeliveryError(f"HTTP {response.status_code}: {response.text[:300]}")

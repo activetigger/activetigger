@@ -16,7 +16,6 @@ from activetigger.app.dependencies import (
 )
 from activetigger.datamodels import UserInDBModel
 from activetigger.tasks import all_callbacks
-from activetigger.tasks.task_callback import ProjectNotTrackedError
 
 router = APIRouter(tags=["tasks"])
 logger = logging.getLogger("activetigger.fastapi.tasks")
@@ -33,11 +32,7 @@ def task_success_callback(body: SuccessCallbackPayload = Body(...)):
     if callback is None:
         raise HTTPException(status_code=404, detail=f"No callback for task {body.task_name}")
     logger.info(f"execute callback for task {body.task_name} {body.task_id}")
-    try:
-        callback.on_complete(body)
-    except ProjectNotTrackedError as e:
-        logger.warning(f"task {body.task_id} result dropped: {e}")
-        raise HTTPException(status_code=404, detail=str(e)) from e
+    callback.on_complete(body)
     return True
 
 
@@ -52,11 +47,7 @@ def task_failure_callback(body: FailureCallbackPayload = Body(...)):
     if callback is None:
         raise HTTPException(status_code=404, detail=f"No callback for task {body.task_name}")
     logger.info(f"execute callback for task {body.task_name} {body.task_id}")
-    try:
-        callback.on_failure(body)
-    except ProjectNotTrackedError as e:
-        logger.warning(f"task {body.task_id} failure dropped: {e}")
-        raise HTTPException(status_code=404, detail=str(e)) from e
+    callback.on_failure(body)
     return True
 
 

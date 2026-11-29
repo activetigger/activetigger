@@ -17,10 +17,6 @@ from activetigger.project import Project
 from activetigger.task_registry import TaskRegistry
 
 
-class ProjectNotTrackedError(Exception):
-    """The project of a callback is neither loaded nor being created (deleted, or API restarted)."""
-
-
 # TaskCallback is a generic class to specify task callback definitions
 # TODO: we need two different interface one for Project scope and one for Orchestrator scope
 class TaskCallback(ABC):

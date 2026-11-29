@@ -24,7 +24,6 @@ celery_app.conf.update(
 from activetigger.app.main import app  # noqa: E402
 from activetigger.config import config  # noqa: E402
 from activetigger.tasks import all_callbacks  # noqa: E402
-from activetigger.tasks.task_callback import ProjectNotTrackedError  # noqa: E402
 
 
 def _deliver_callback(url: str, payload: SuccessCallbackPayload | FailureCallbackPayload) -> bool:
@@ -38,9 +37,6 @@ def _deliver_callback(url: str, payload: SuccessCallbackPayload | FailureCallbac
             callback.on_complete(payload)
         elif isinstance(payload, FailureCallbackPayload):
             callback.on_failure(payload)
-    except ProjectNotTrackedError as e:
-        print(f"callback dropped: {e}")
-        return False
     except Exception:
         traceback.print_exc()
         return False

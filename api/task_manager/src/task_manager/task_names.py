@@ -24,7 +24,6 @@ TaskNames = Literal[
     "compute_similarity_with_features",
     "create_project",
     "duplicate_project",
-    "extend_features",
     "predict_ml",
     "prepare_dataset",
     "train_ml",  # was quickmodel
