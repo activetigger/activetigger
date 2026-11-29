@@ -355,7 +355,7 @@ class TaskRegistry:
 
         - its chord died with the infrastructure (worker container holding the
           main task or a callback body disappeared, redis flushed): the task
-          is neither queued nor held by any worker, or
+          is neither queued nor held by any worker, whatever its last state, or
         - its celery state is terminal (SUCCESS/FAILURE/REVOKED) past the
           grace period, meaning the whole retry envelope of the callback body
           elapsed without delivery.
@@ -377,19 +377,19 @@ class TaskRegistry:
                 del self._orphaned_since[task_id]
 
         for task_id, (slug, kind) in tracked.items():
-            state = celery_task_state(task_id)
-            # a task still queued or held by a worker is not orphaned;
-            # a pending state likewise (not started or in a callback retry)
-            if task_id in in_flight or state in ("PENDING", "PROGRESS", "RETRY", "STARTED"):
+            # only a task still queued or held by a worker is safe: the state
+            # of a dead worker's task stays frozen (PENDING/STARTED/PROGRESS)
+            if task_id in in_flight:
                 self._orphaned_since.pop(task_id, None)
                 continue
 
-            # terminal (SUCCESS/FAILURE/REVOKED) or vanished: orphan candidate
+            # held by nobody: orphan candidate, the grace covers a just-sent task
             since = self._orphaned_since.setdefault(task_id, now)
             if now - since < self._reconcile_grace:
                 continue
 
             del self._orphaned_since[task_id]
+            state = celery_task_state(task_id)
             reason = (
                 f"celery state {state}, not held by any worker"
                 if state != "PENDING"
