@@ -168,15 +168,29 @@ class TaskRegistry:
         return isinstance(task_class, AbortableTask)
 
     def stop_task(self, computing_task: TaskComputing):
-        if TaskRegistry.is_task_abortable(computing_task.kind):
-            task = AbortableAsyncResult(computing_task.id, app=celery_app)
-            print(f"Aborting {computing_task.id} {type(task).__name__}")
+        task_id = computing_task.id
+        abortable = TaskRegistry.is_task_abortable(computing_task.kind)
+        # read before abort() overwrites the state; PENDING = not picked up by a worker
+        started = celery_task_state(task_id) != "PENDING"
+
+        if abortable:
+            task = AbortableAsyncResult(task_id, app=celery_app)
+            print(f"Aborting {task_id} {type(task).__name__}")
             # abort() is a fallback flag; revoke drops a task still in the queue
             task.abort()
-            celery_app.control.revoke(computing_task.id)
+            celery_app.control.revoke(task_id)
         else:
-            print(f"Revoke task {computing_task.id}")
-            celery_app.control.revoke(computing_task.id, terminate=True, signal="SIGKILL")
+            print(f"Revoke task {task_id}")
+            celery_app.control.revoke(task_id, terminate=True, signal="SIGKILL")
+
+        if abortable and started:
+            # still using its files: ends when it sees the abort and calls back
+            with self._lock:
+                if task_id in self._computing_tasks:
+                    self._computing_tasks[task_id].stopping = True
+        else:
+            # revoked or killed tasks never call back: end them here
+            self.on_task_end(task_id, "stopped")
 
     # Stop one task by its id + project if appropriate
     def stop_task_by_id(self, task_id: str):
@@ -230,15 +244,10 @@ class TaskRegistry:
         for ct in self.all_computing_tasks():
             self.stop_task(ct)
 
-    # get computing_task object from its id and scope
-    def get_computing_task(self, task_id: str) -> TaskComputing:
-
+    # get computing_task object from its id, None if no longer tracked
+    def get_computing_task(self, task_id: str) -> TaskComputing | None:
         with self._lock:
-            # orchestrator scope
-            if task_id in self._computing_tasks:
-                return self._computing_tasks[task_id]
-            else:
-                raise Exception(f"on_task_end called on an untracked task {task_id}")
+            return self._computing_tasks.get(task_id)
 
     def projects_with_running_tasks(self) -> set[str]:
         with self._lock:

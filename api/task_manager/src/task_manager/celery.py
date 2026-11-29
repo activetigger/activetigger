@@ -20,6 +20,8 @@ celery_app.autodiscover_tasks(tasks_files)
 celery_app.conf.update(
     task_default_queue="CPU",
     result_expires=3600,
+    # STARTED state: lets the API tell a queued task from a running one
+    task_track_started=True,
 )
 
 if __name__ == "__main__":

@@ -709,6 +709,7 @@ class TaskComputing(BaseModel, Generic[TaskInputsGeneric]):
     user: str  # duplicated from input
     project_slug: str | None  # duplicated from input
     inputs: TaskInputsGeneric
+    stopping: bool = False # stop requested
     # abortable_celery_task: bool | None = None # can be deduce from name > celery_app registry > class isinstance(Abortable)
     # temp_files should be registered in the Task class
 

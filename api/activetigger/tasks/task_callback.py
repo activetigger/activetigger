@@ -47,12 +47,17 @@ class TaskCallback(ABC):
         print(f"Completion of {cls.task_name} task {task_id} in orchestrator {task_results}")
         orchestrator = get_orchestrator()
 
+        computing_task = orchestrator.task_registry.get_computing_task(task_id)
+        if computing_task is None:
+            # already ended (stopped, lost or a repeated delivery)
+            print(f"Callback ignored for untracked task {cls.task_name} {task_id}")
+            return
+
         reason: TaskEndedReason = "finished"
         error_message: str | None = None
         events: EventsModel | None = None
         # always drop the entry, a raising hook must not leave a stale process
         try:
-            computing_task = orchestrator.task_registry.get_computing_task(task_id)
             project_manager = (
                 cls.get_project_manager(computing_task.project_slug)
                 if computing_task.project_slug
@@ -95,13 +100,18 @@ class TaskCallback(ABC):
         print(f"Error on {cls.task_name} task {task_id} in orchestrator {task_report}")
         orchestrator = get_orchestrator()
 
-        # a stopped task is not an error
-        if task_report.exception_type == "TaskRevokedError":
+        computing_task = orchestrator.task_registry.get_computing_task(task_id)
+        if computing_task is None:
+            # already ended (stopped, lost or a repeated delivery)
+            print(f"Failure callback ignored for untracked task {cls.task_name} {task_id}")
+            return
+
+        # a stopped task is not an error, whatever it raised while stopping
+        if computing_task.stopping or task_report.exception_type == "TaskRevokedError":
             orchestrator.task_registry.on_task_end(task_id, reason="stopped")
             return
 
         try:
-            computing_task = orchestrator.task_registry.get_computing_task(task_id)
             project_manager = (
                 cls.get_project_manager(computing_task.project_slug)
                 if computing_task.project_slug
