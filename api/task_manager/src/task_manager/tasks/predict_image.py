@@ -5,7 +5,7 @@ import multiprocessing
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -133,6 +133,7 @@ class PredictImageTaskInputs(TaskInputs[str]):
     path_valid: Path | None = None
     path_test: Path | None = None
     basemodel: str | None = None
+    status: Literal["predicting"] = "predicting"
 
 
 # Return type must be a dict, a BaseModel would not be serialized by Celery

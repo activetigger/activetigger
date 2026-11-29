@@ -6,7 +6,7 @@ import shutil
 from collections.abc import Callable
 from logging import Logger
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import datasets
 import numpy as np
@@ -136,6 +136,7 @@ class TrainImageTaskInputs(TaskInputs[str]):
     class_min_freq: int = 1
     fp16: bool = True
     exclude_labels: list[str]
+    status: Literal["training"] = "training"
 
 
 class TrainImage:

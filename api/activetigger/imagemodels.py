@@ -138,10 +138,15 @@ class ImageModels:
                 status=e.inputs.status,
                 progress=self.task_registry.task_progress(e.id),
                 loss=self.get_loss(e.inputs.model_name),
-                epochs=e.inputs.params["epochs"] if e.inputs.params else None,
+                epochs=e.inputs.params.epochs
+                if isinstance(e.inputs, TrainImageTaskInputs)
+                else None,
             )
-            for e in self.task_registry.project_computing_tasks(
-                self.project_slug, kinds=["train_image", "predict_image"]
+            for e in cast(
+                list[TaskComputing[TrainImageTaskInputs | PredictImageTaskInputs]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["train_image", "predict_image"]
+                ),
             )
         }
 
