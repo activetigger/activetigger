@@ -1,11 +1,12 @@
 import cx from 'classnames';
-import { FC, useState } from 'react';
+import { FC, useEffect, useState } from 'react';
 import { HiInbox, HiOutlineInbox } from 'react-icons/hi';
 import { IoMdLogIn, IoMdLogOut } from 'react-icons/io';
 import { Link, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
 import logo from '../../assets/at.png';
 import { useGetInbox } from '../../core/api';
+import { useNotifications } from '../../core/notifications';
 import { useAppContext } from '../../core/useAppContext';
 import { useAuth } from '../../core/useAuth';
 
@@ -19,7 +20,34 @@ interface NavBarPropsType {
 const NavBar: FC<NavBarPropsType> = ({ currentPage }) => {
   const { authenticatedUser, logout } = useAuth();
   const navigate = useNavigate();
-  const { inbox } = useGetInbox();
+  const { inbox, reFetchInbox } = useGetInbox();
+  const { notify } = useNotifications();
+  const username = authenticatedUser?.username;
+
+  // poll the inbox so a task failure shows up without a reload
+  useEffect(() => {
+    if (!username) return;
+    const intervalId = setInterval(reFetchInbox, 10000);
+    return () => clearInterval(intervalId);
+  }, [username, reFetchInbox]);
+
+  // toast once for each task failure not seen yet in this browser
+  useEffect(() => {
+    if (!username || !inbox) return;
+    const key = `at-last-alert-${username}`;
+    const lastSeen = Number(localStorage.getItem(key) || 0);
+    const fresh = inbox.filter((m) => m.kind === 'alert' && m.id > lastSeen);
+    if (fresh.length === 0) return;
+    localStorage.setItem(key, String(Math.max(...fresh.map((m) => m.id))));
+    const title = fresh[0].content.split('\n')[0].replace(/\*\*/g, '');
+    notify({
+      type: 'error',
+      message:
+        fresh.length === 1
+          ? `${title}. See your messages for details.`
+          : `${fresh.length} tasks failed. See your messages for details.`,
+    });
+  }, [inbox, username, notify]);
   const inboxCount = (inbox || []).length;
   const hasMessages = inboxCount > 0;
 

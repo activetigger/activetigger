@@ -590,23 +590,19 @@ class Orchestrator:
                             print(f"Could not delete model after {event.reason} {ct.kind}: {e}")
                 # Surface the error
 
-            #  generic surfacing for lost tasks
-            if event.error_message:
+            #  a stopped task just stops; a failed one alerts the user who launched it
+            if event.reason in ("error", "lost") and event.error_message:
                 project = self.projects.get(ct.project_slug, None)
-                if project is not None:
+                # skip what the failure callback already put on the project stack
+                if project is not None and not any(
+                    event.error_message in e[0] for e in project.errors.state()
+                ):
                     project.errors.add(f"Task {ct.kind} {event.reason}: {event.error_message}")
-                else:
-                    self.messages.add_message(
-                        username,
-                        "system",
-                        f"{ct.kind} task failed with error {event.error_message}",
-                    )
-
-            # TODO: replace messages by real notification system when succcess
-
-            if event.reason == "stopped":
-                self.messages.add_message(
-                    username, "system", f"{ct.kind} task successfully stopped"
+                self.messages.add_alert(
+                    username,
+                    f"**Task {ct.kind} failed**"
+                    + (f" (project {ct.project_slug})" if ct.project_slug else "")
+                    + f"\n\n```\n{event.error_message}\n```",
                 )
 
         except Exception as e:

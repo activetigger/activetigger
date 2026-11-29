@@ -158,6 +158,17 @@ class Messages:
             user_name=user_name, kind=kind, property=property, content=content
         )
 
+    def add_alert(self, user_name: str, content: str) -> None:
+        """
+        Private alert in a user's inbox; never raises
+        """
+        try:
+            self.db_manager.messages_service.add_message(
+                user_name="system", kind="alert", content=content, for_user=user_name
+            )
+        except Exception as e:
+            print(f"Could not add alert for {user_name}: {e}")
+
     def add_messages_bulk(
         self,
         user_name: str,

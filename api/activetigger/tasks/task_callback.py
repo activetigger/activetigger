@@ -178,11 +178,9 @@ class TaskCallback(ABC):
             if stopped:
                 orchestrator.task_registry.on_task_end(task_id, reason="stopped")
             else:
-                # without a project to show it, the orchestrator surfaces the error
+                # the orchestrator alerts the user who launched the task
                 orchestrator.task_registry.on_task_end(
-                    task_id,
-                    reason="error",
-                    error_message=None if project_manager else task_report.exception,
+                    task_id, reason="error", error_message=task_report.exception
                 )
 
     @classmethod
