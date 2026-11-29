@@ -572,6 +572,13 @@ class Orchestrator:
                         project.errors.add(creation_error)
                     self.clean_unfinished_project(project_slug=ct.project_slug)
 
+                #  a stopped (killed) or lost duplication never ran its failure hook: drop the copy
+                elif ct.kind == "duplicate_project" and event.reason in ("stopped", "lost"):
+                    shutil.rmtree(ct.inputs.target_dir, ignore_errors=True)
+                    if ct.inputs.target_static_dir:
+                        shutil.rmtree(ct.inputs.target_static_dir, ignore_errors=True)
+                    self.creation_errors.setdefault(ct.inputs.target_slug, "Duplication cancelled")
+
                 #  training lifecycle: killed/lost training leaves a phantom row
                 elif ct.kind in ("train_bert", "train_image", "train_ner") and ct.project_slug:
                     if event.reason in ("stopped", "lost"):

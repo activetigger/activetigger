@@ -2,9 +2,8 @@ from pathlib import Path
 from typing import TypedDict
 
 from activetigger.datamodels import ProjectUpdateModel, TaskComputing
-from celery.exceptions import TaskRevokedError
 
-from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName
 from task_manager.celery import celery_app
 from task_manager.task_input import TaskInputs
 from task_manager.task_names import TaskNames
@@ -29,7 +28,8 @@ class UpdateDatasetsTaskResult(TypedDict):
     train_path: str | None
 
 
-class UpdateDatasetsTask(AbortableActiveTiggerTask):
+class UpdateDatasetsTask(ActiveTiggerTask):
+    # one uninterruptible call: not abortable, a stop kills the worker child
     name: TaskNames = "update_datasets"
     queue = QueueName.CPU
 
@@ -50,9 +50,6 @@ class UpdateDatasetsTask(AbortableActiveTiggerTask):
 def update_datasets_task(
     self: UpdateDatasetsTask, inputs: UpdateDatasetsTaskInputs
 ) -> UpdateDatasetsTaskResult:
-    # the parquet rewrite cannot be interrupted midway, only skipped before it starts
-    if self.is_aborted():
-        raise TaskRevokedError()
     # provisional file, promoted to train.parquet by the API callback
     output_path = inputs.path_project.joinpath(f"train_{self.request.id}.parquet")
     try:

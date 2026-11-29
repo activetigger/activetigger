@@ -1,9 +1,7 @@
 from pathlib import Path
 from typing import Any, TypedDict
 
-from celery.exceptions import TaskRevokedError
-
-from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName, TaskScope
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName, TaskScope
 from task_manager.celery import celery_app
 from task_manager.task_input import TaskInputs
 from task_manager.task_names import TaskNames
@@ -33,7 +31,8 @@ class DuplicateProjectTaskResult(TypedDict):
     target_params: dict[str, Any]
 
 
-class DuplicateProjectTask(AbortableActiveTiggerTask):
+class DuplicateProjectTask(ActiveTiggerTask):
+    # one uninterruptible call: not abortable, a stop kills the worker child
     name: TaskNames = "duplicate_project"
     queue = QueueName.CPU
     scope: TaskScope = "orchestrator"
@@ -49,9 +48,6 @@ class DuplicateProjectTask(AbortableActiveTiggerTask):
 def duplicate_project_task(
     self: DuplicateProjectTask, inputs: DuplicateProjectTaskInputs
 ) -> DuplicateProjectTaskResult:
-    # a copy cannot be interrupted midway, only skipped before it starts
-    if self.is_aborted():
-        raise TaskRevokedError()
     duplicate_project_files(
         inputs.source_dir,
         inputs.target_dir,

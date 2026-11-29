@@ -3,9 +3,9 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import pandas as pd
-from celery.exceptions import TaskRevokedError
+from activetigger.datamodels import TaskComputing
 
-from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName
 from task_manager.celery import celery_app
 from task_manager.task_input import TaskInputs
 from task_manager.task_names import TaskNames
@@ -36,10 +36,19 @@ class ComputeDfmTaskResult(TypedDict):
     parameters: dict[str, Any]
 
 
-class ComputeDfmTask(AbortableActiveTiggerTask):
+class ComputeDfmTask(ActiveTiggerTask):
+    # one uninterruptible call: not abortable, a stop kills the worker child
     name: TaskNames = "compute_dfm"
     # sklearn vectorizer, never uses the GPU
     queue = QueueName.CPU
+
+    @classmethod
+    def clean_temp_files(cls, computing_task: TaskComputing[ComputeDfmTaskInputs]):
+        computing_task.inputs.texts_path.unlink(missing_ok=True)
+        # result of a stopped task, never read by the callback
+        computing_task.inputs.path_process.joinpath(f"dfm_{computing_task.id}.parquet").unlink(
+            missing_ok=True
+        )
 
 
 @celery_app.task(
@@ -52,9 +61,6 @@ class ComputeDfmTask(AbortableActiveTiggerTask):
 def compute_dfm_task(self: ComputeDfmTask, inputs: ComputeDfmTaskInputs) -> ComputeDfmTaskResult:
     texts = pd.read_pickle(inputs.texts_path)
     try:
-        # one-shot vectoriser: no progress, abort only before starting
-        if self.is_aborted():
-            raise TaskRevokedError()
         dtm = compute_dfm(
             texts,
             tfidf=inputs.tfidf,

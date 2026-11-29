@@ -3,9 +3,8 @@ from typing import TypedDict
 
 import pandas as pd
 from activetigger.datamodels import ProjectionParametersModel, TaskComputing
-from celery.exceptions import TaskRevokedError
 
-from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName
 from task_manager.celery import celery_app
 from task_manager.task_input import TaskInputs
 from task_manager.task_names import TaskNames
@@ -31,7 +30,8 @@ class ComputeProjectionTaskResult(TypedDict):
     coordinates_path: str
 
 
-class ComputeProjectionTask(AbortableActiveTiggerTask):
+class ComputeProjectionTask(ActiveTiggerTask):
+    # one uninterruptible call: not abortable, a stop kills the worker child
     name: TaskNames = "compute_projection"
     # umap/tsne on CPU (cuML picked up automatically when installed)
     queue = QueueName.CPU
@@ -39,6 +39,10 @@ class ComputeProjectionTask(AbortableActiveTiggerTask):
     @classmethod
     def clean_temp_files(cls, computing_task: TaskComputing[ComputeProjectionTaskInputs]):
         computing_task.inputs.features_path.unlink(missing_ok=True)
+        # result of a stopped task, never read by the callback
+        computing_task.inputs.path_process.joinpath(
+            f"coordinates_{computing_task.id}.parquet"
+        ).unlink(missing_ok=True)
 
 
 @celery_app.task(
@@ -53,9 +57,6 @@ def compute_projection_task(
 ) -> ComputeProjectionTaskResult:
     try:
         features = pd.read_pickle(inputs.features_path)
-        # one-shot fit: abort only before starting
-        if self.is_aborted():
-            raise TaskRevokedError()
         coordinates = compute_projection(
             features,
             kind=inputs.projection.method,
