@@ -1,4 +1,3 @@
-import os
 import shutil
 from pathlib import Path
 from typing import Annotated
@@ -68,21 +67,12 @@ def copy_existing_data(
         test_rights(ProjectAction.GET, current_user.username, source_name)
         source_path = Path(orchestrator.path) / source_name / config.data_all
 
-    # try to copy the project
+    # folder of the project to be created; the name stays reserved for /projects/new
+    project_path = orchestrator.claim_project_dir(project_name)
     try:
-        # create a folder for the project to be created
-        project_slug = orchestrator.check_project_name(project_name)
-        project_path = Path(f"{orchestrator.path}/{project_slug}")
-        try:
-            os.makedirs(project_path)
-            # copy the full dataset
-            shutil.copyfile(
-                source_path,
-                project_path.joinpath(config.data_all),
-            )
-        except:
-            if project_path.exists():
-                shutil.rmtree(project_path)
-            raise
+        # copy the full dataset
+        shutil.copyfile(source_path, project_path.joinpath(config.data_all))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        shutil.rmtree(project_path, ignore_errors=True)
+        orchestrator.release_project_name(project_name)
+        raise HTTPException(status_code=500, detail=str(e)) from e

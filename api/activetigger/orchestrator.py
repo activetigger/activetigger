@@ -9,6 +9,7 @@ Each project share a few elements:
 import asyncio
 import os
 import shutil
+import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -130,6 +131,9 @@ class Orchestrator:
         self.task_registry.subscribe_task_end(self._on_task_ended)
         # store creation errors so they survive project cleanup
         self.creation_errors: dict[str, str] = {}
+        # folders claimed for a creation that has no task yet: slug -> expiry
+        self._name_reservations: dict[str, float] = {}
+        self._name_lock = threading.Lock()
 
         # cached heavy system stats (refreshed every _heavy_stats_interval seconds)
         self._heavy_stats_interval = 30
@@ -429,6 +433,35 @@ class Orchestrator:
         if project_slug == "":
             raise InvalidInputError("The project name is not valid - empty")
         return project_slug
+
+    def claim_project_dir(self, project_name: str, ttl: int = 120) -> Path:
+        """
+        Create the folder of a project about to be created and reserve its name.
+        A folder with no database row, task or reservation was left by an
+        interrupted creation (API restart): it is replaced.
+        """
+        with self._name_lock:
+            project_slug = self.check_project_name(project_name)
+            # folders of the projects directory that are not projects
+            if project_slug in ["new", "logs", "static", self.path_toy_datasets.name]:
+                raise InvalidInputError("This project name is not valid - reserved word")
+            if self._name_reservations.get(project_slug, 0) > time.time():
+                raise AlreadyExistsError("A project with this name is being created")
+            project_path = self.path.joinpath(project_slug)
+            if project_path.exists():
+                print(f"Removing the leftover of an interrupted creation: {project_slug}")
+                shutil.rmtree(project_path, ignore_errors=True)
+                shutil.rmtree(self.path.joinpath("static", project_slug), ignore_errors=True)
+            project_path.mkdir(parents=True)
+            self._name_reservations[project_slug] = time.time() + ttl
+            return project_path
+
+    def release_project_name(self, project_name: str) -> None:
+        """
+        Drop a reservation: the creation task now holds the name, or the claim failed
+        """
+        with self._name_lock:
+            self._name_reservations.pop(slugify(project_name), None)
 
     def check_project_status(self, project_slug: str) -> ProjectStatus:
         """

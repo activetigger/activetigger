@@ -172,22 +172,17 @@ def new_project(
     if len(orchestrator.task_registry.project_creation_ongoing_computing_tasks()) >= 3:
         time.sleep(random.randint(1, 4))
 
+    # /files/copy/project claimed the name for a creation without upload
+    name_claimed = project.upload_id is None
     try:
-        # place the staged data file in the new project folder; strict mkdir
-        # doubles as a guard against two concurrent creations of the same name
+        # place the staged data file in the new project folder; the claim
+        # guards against two concurrent creations of the same name
         if project.upload_id is not None:
             allowed = (
                 _ALLOWED_IMAGE_EXTENSIONS if project.kind == "image" else _ALLOWED_DATA_EXTENSIONS
             )
-            project_slug = orchestrator.check_project_name(project.project_name)
-            project_path = orchestrator.path.joinpath(project_slug)
-            try:
-                project_path.mkdir(parents=True)
-            except FileExistsError:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Project already exists, please choose another name",
-                )
+            project_path = orchestrator.claim_project_dir(project.project_name)
+            name_claimed = True
             try:
                 target = get_upload_staging().move_to(
                     current_user.username, project.upload_id, project_path, allowed
@@ -210,6 +205,10 @@ def new_project(
     except Exception as e:
         orchestrator.clean_unfinished_project(project_name=project.project_name)
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        # the creation task holds the name from here, or nothing does
+        if name_claimed:
+            orchestrator.release_project_name(project.project_name)
 
 
 @router.post(

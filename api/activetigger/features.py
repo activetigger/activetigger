@@ -615,7 +615,7 @@ class Features:
         if "extend_features" in computing:
             computing["extending features"] = computing["extend_features"]
             computing["extending features"]["name"] = "extending features"
-            computing["extending features"]["kind"] = "extend features"
+            computing["extending features"]["kind"] = "extend_features"
 
         return computing
 
