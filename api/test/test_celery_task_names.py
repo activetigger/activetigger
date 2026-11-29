@@ -66,3 +66,14 @@ def test_celery_registry_matches_task_name(valid_names: frozenset[str]) -> None:
 
     missing = valid_names - registered
     assert not missing, f"Some TaskNames are not registered tasks: {sorted(missing)}"
+
+
+def test_task_inputs_time_is_set_per_task():
+    import time
+
+    from task_manager.task_input import TaskInputs
+
+    first = TaskInputs(project_slug="p", user="u")
+    time.sleep(0.01)
+    second = TaskInputs(project_slug="p", user="u")
+    assert second.time > first.time
