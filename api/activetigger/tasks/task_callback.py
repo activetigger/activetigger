@@ -47,10 +47,10 @@ class TaskCallback(ABC):
         print(f"Completion of {cls.task_name} task {task_id} in orchestrator {task_results}")
         orchestrator = get_orchestrator()
 
-        computing_task = orchestrator.task_registry.get_computing_task(task_id)
+        computing_task = orchestrator.task_registry.claim_task(task_id)
         if computing_task is None:
-            # already ended (stopped, lost or a repeated delivery)
-            print(f"Callback ignored for untracked task {cls.task_name} {task_id}")
+            # already ended (stopped, lost) or a repeated delivery
+            print(f"Callback ignored for task {cls.task_name} {task_id}: ended or in progress")
             return
 
         reason: TaskEndedReason = "finished"
@@ -100,10 +100,12 @@ class TaskCallback(ABC):
         print(f"Error on {cls.task_name} task {task_id} in orchestrator {task_report}")
         orchestrator = get_orchestrator()
 
-        computing_task = orchestrator.task_registry.get_computing_task(task_id)
+        computing_task = orchestrator.task_registry.claim_task(task_id)
         if computing_task is None:
-            # already ended (stopped, lost or a repeated delivery)
-            print(f"Failure callback ignored for untracked task {cls.task_name} {task_id}")
+            # already ended (stopped, lost) or a repeated delivery
+            print(
+                f"Failure callback ignored for task {cls.task_name} {task_id}: ended or in progress"
+            )
             return
 
         # a stopped task is not an error, whatever it raised while stopping

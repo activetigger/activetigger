@@ -255,6 +255,18 @@ class TaskRegistry:
         with self._lock:
             return self._computing_tasks.get(task_id)
 
+    def claim_task(self, task_id: str) -> TaskComputing | None:
+        """
+        Reserve a task for the callback processing its result. None if it is no
+        longer tracked or already claimed: a callback delivered twice runs once.
+        """
+        with self._lock:
+            computing_task = self._computing_tasks.get(task_id)
+            if computing_task is None or computing_task.claimed:
+                return None
+            computing_task.claimed = True
+            return computing_task
+
     def projects_with_running_tasks(self) -> set[str]:
         with self._lock:
             return set(
@@ -377,7 +389,12 @@ class TaskRegistry:
         now = time.time()
 
         with self._lock:
-            tracked = {ct.id: (ct.project_slug, ct.kind) for ct in self._computing_tasks.values()}
+            # a claimed task is held by its callback, however long that takes
+            tracked = {
+                ct.id: (ct.project_slug, ct.kind)
+                for ct in self._computing_tasks.values()
+                if not ct.claimed
+            }
             # forget ids whose task left the registry meanwhile
             for task_id in [t for t in self._orphaned_since if t not in tracked]:
                 del self._orphaned_since[task_id]

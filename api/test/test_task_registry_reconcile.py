@@ -96,3 +96,26 @@ def test_stop_without_kill_waits_for_a_running_abortable_task(registry, monkeypa
     assert ended == []
     task = registry.get_computing_task("t1")
     assert task is not None and task.stopping
+
+
+def test_a_task_is_claimed_once(registry):
+    registry, ended = registry
+    task = registry.claim_task("t1")
+    assert task is not None and task.claimed
+    # a second delivery of the same callback, and an unknown id
+    assert registry.claim_task("t1") is None
+    assert registry.claim_task("unknown") is None
+
+
+def test_claimed_task_is_not_reconciled(registry, monkeypatch):
+    registry, ended = registry
+    monkeypatch.setattr(tr, "celery_tasks_in_flight", lambda: set())
+    monkeypatch.setattr(tr, "celery_task_state", lambda task_id: "SUCCESS")
+    registry._reconcile_tasks()
+    registry._orphaned_since["t1"] -= registry._reconcile_grace + 1
+
+    # its callback started meanwhile: no longer an orphan
+    registry.claim_task("t1")
+    registry._reconcile_tasks()
+    assert ended == []
+    assert registry.get_computing_task("t1") is not None
