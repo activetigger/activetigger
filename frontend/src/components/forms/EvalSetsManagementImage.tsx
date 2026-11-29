@@ -122,7 +122,7 @@ export const EvalSetsManagementImage: FC<EvalSetsManagementImageModel> = ({
   useEffect(() => {
     if (!uploading) return;
     const stop = () => {
-      stopProcesses(`add_evalset_${dataset}`);
+      stopProcesses('add_evalset');
       isUploading(false);
       setTimeout(() => navigate(0), 750);
     };

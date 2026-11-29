@@ -2950,13 +2950,18 @@ export function useGetCompareSchemes(
   };
 }
 
+// kinds accepted by /stop: a category or a task name
+export type StopProcessKind = NonNullable<
+  NonNullable<paths['/stop']['post']['parameters']['query']>['kind']
+>;
+
 /**
  * Stop all process for a user
  */
 export function useStopProcesses(projectSlug: string | null) {
   const { notify } = useNotifications();
   const stopProcesses = useCallback(
-    async (kind: string = 'all', uniqueId: string | null = null) => {
+    async (kind: StopProcessKind = 'all', uniqueId: string | null = null) => {
       const res = await api.POST('/stop', {
         params: {
           query: {

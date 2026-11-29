@@ -2,6 +2,7 @@ import { FC, useEffect, useRef } from 'react';
 // import { useStopProcesses } from '../core/api';
 import { StopProcessButton } from './StopProcessButton';
 import { LossChart } from './vizualisation/lossChart';
+import { StopProcessKind } from '../core/api';
 import { readProgress } from '../core/utils';
 
 export interface DisplayTrainingProcessesProps {
@@ -25,7 +26,7 @@ export interface DisplayTrainingProcessesProps {
   processStatus?: string;
   displayStopButton?: boolean;
   showLossChart?: boolean;
-  stopKind?: string;
+  stopKind?: StopProcessKind;
 }
 
 interface LossData {
