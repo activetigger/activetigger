@@ -1,11 +1,13 @@
 import time
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
 from task_manager.task_input import TaskInputs
 
 from activetigger import task_registry
 from activetigger.datamodels import ProjectBaseModel, TaskComputing
+from activetigger.errors import AlreadyExistsError
 from activetigger.orchestrator import get_orchestrator
 from test.utils import create_project, delete_project, upload_staged
 
@@ -111,3 +113,26 @@ def test_delete_project_with_a_running_task(
         f"/api/projects/status?project_name={project_slug}", headers=superuser_headers
     ).json()
     assert status == "not existing"
+
+
+@pytest.mark.parametrize("kind", ["create_project", "duplicate_project"])
+def test_name_of_a_project_being_created_is_refused(client: TestClient, kind) -> None:
+    """A second creation on the same name would clean the first one when it fails"""
+    orchestrator = get_orchestrator()
+    project_slug = f"test-in-creation-{int(time.time())}"
+    assert orchestrator.check_project_name(project_slug) == project_slug
+
+    registry = orchestrator.task_registry
+    registry._computing_tasks["creating"] = TaskComputing(
+        id="creating",
+        callback_id="callback",
+        kind=kind,
+        user="root",
+        project_slug=project_slug,
+        inputs=TaskInputs(project_slug=project_slug, user="root"),
+    )
+    try:
+        with pytest.raises(AlreadyExistsError):
+            orchestrator.check_project_name(project_slug)
+    finally:
+        del registry._computing_tasks["creating"]

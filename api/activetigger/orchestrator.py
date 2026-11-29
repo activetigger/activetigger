@@ -420,6 +420,12 @@ class Orchestrator:
         project_slug = slugify(project_name)
         if self.exists(project_slug):
             raise AlreadyExistsError("This project already exists")
+        # not in the database yet, but a failure of a second attempt would clean the first
+        if (
+            project_slug in self.task_registry.project_creation_ongoing_computing_tasks()
+            or project_slug in self.task_registry.project_duplication_ongoing_computing_tasks()
+        ):
+            raise AlreadyExistsError("A project with this name is being created")
         if project_slug == "":
             raise InvalidInputError("The project name is not valid - empty")
         return project_slug
