@@ -57,8 +57,13 @@ def purge_celery_tasks() -> dict[str, int]:
         return {"purged": 0, "stopped": 0}
     purged = 0
     with celery_app.connection_for_write() as conn:
+        channel = conn.default_channel
         for queue in QueueName:
-            purged += conn.default_channel.queue_purge(str(queue)) or 0
+            purged += channel.queue_purge(str(queue)) or 0
+        # messages prefetched by a worker that died are in neither the queue nor
+        # an inspect report: redis would redeliver them after the visibility timeout
+        purged += channel.client.hlen(channel.unacked_key) or 0
+        channel.client.delete(channel.unacked_key, channel.unacked_index_key)
     # running (active) and prefetched (reserved) tasks are no longer in the queue
     stopped = 0
     inspect = celery_app.control.inspect(timeout=2)
