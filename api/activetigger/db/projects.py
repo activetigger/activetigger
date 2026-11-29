@@ -469,18 +469,22 @@ class ProjectsService:
                 .join(
                     subq,
                     and_(
+                        # a duplicated project shares scheme, element ids and times
+                        Annotations.project_slug == project_slug,
                         Annotations.scheme_name == scheme,
+                        Annotations.dataset.in_(dataset),
                         Annotations.element_id == subq.c.element_id,
                         Annotations.time == subq.c.time,
                     ),
                 )
                 .where(subq.c.element_id.is_not(None), subq.c.time.is_not(None))
+                .order_by(Annotations.id)
             )
             results = session.execute(stmt)
 
-            # Execute the query and fetch all results
-            return [
-                [
+            # one row per element: on equal times the last inserted wins
+            last = {
+                row.element_id: [
                     row.element_id,
                     row.dataset,
                     row.annotation,
@@ -489,7 +493,8 @@ class ProjectsService:
                     row.comment,
                 ]
                 for row in results
-            ]
+            }
+            return list(last.values())
 
     def get_elements_annotated_by_user(
         self, project_slug: str, scheme: str, dataset: list[str], user: str
