@@ -2,7 +2,7 @@ import os
 
 from celery import Celery
 
-from task_manager.config import redis_url
+from task_manager.config import redis_url, visibility_timeout
 
 celery_app = Celery("activetigger", broker=redis_url, backend=redis_url)
 
@@ -22,6 +22,10 @@ celery_app.conf.update(
     result_expires=24*3600,
     # STARTED state: lets the API tell a queued task from a running one
     task_track_started=True,
+    # a task reserved longer than this is redelivered and would run twice
+    broker_transport_options={"visibility_timeout": visibility_timeout},
+    # reserve one task per process, the rest stay in the queue
+    worker_prefetch_multiplier=1,
 )
 
 if __name__ == "__main__":

@@ -22,6 +22,10 @@ def _concurrency(key: str, default: int) -> int:
 cpu_worker_concurrency = _concurrency("N_WORKERS_CPU", 5)
 gpu_worker_concurrency = _concurrency("N_WORKERS_GPU", 1)
 
+# seconds before redis redelivers a task a worker holds without having started it;
+# must exceed the longest wait behind running tasks (default 7 days)
+visibility_timeout = max(3600, int(os.environ.get("CELERY_VISIBILITY_TIMEOUT", 7 * 24 * 3600)))
+
 # orchestrator API reached by task callbacks; the default matches a local
 # `python -m activetigger` (port 5000), docker sets ORCHESTRATOR_API_URL=http://api:4000
 api_url = os.environ.get(
