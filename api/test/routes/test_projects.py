@@ -1,8 +1,12 @@
 import time
+from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+from task_manager.task_input import TaskInputs
 
-from activetigger.datamodels import ProjectBaseModel
+from activetigger import task_registry
+from activetigger.datamodels import ProjectBaseModel, TaskComputing
+from activetigger.orchestrator import get_orchestrator
 from test.utils import create_project, delete_project, upload_staged
 
 
@@ -68,3 +72,42 @@ def test_failed_creation_reports_its_error(
     assert status.startswith("error:"), status
     assert "duplicate values" in status
     assert client.get(url, headers=superuser_headers).json() == "not existing"
+
+
+def test_delete_project_with_a_running_task(
+    client: TestClient, superuser_headers: dict[str, str], monkeypatch
+) -> None:
+    """A task still running on the project is killed, the deletion does not wait for it"""
+    project = create_project(client, superuser_headers, f"Test-delete-running-{int(time.time())}")
+    project_slug = project["project_slug"]
+
+    # a compute_sbert task of this project that a worker reports as running
+    registry = get_orchestrator().task_registry
+    registry.monitoring.register_process(
+        process_name="running-task",
+        project_slug=project_slug,
+        kind="compute_sbert",
+        parameters={},
+        user_name="root",
+    )
+    registry._computing_tasks["running-task"] = TaskComputing(
+        id="running-task",
+        callback_id="callback",
+        kind="compute_sbert",
+        user="root",
+        project_slug=project_slug,
+        inputs=TaskInputs(project_slug=project_slug, user="root"),
+    )
+    monkeypatch.setattr(task_registry, "celery_task_state", lambda task_id: "PROGRESS")
+    monkeypatch.setattr(task_registry, "AbortableAsyncResult", MagicMock())
+    revoke = MagicMock()
+    monkeypatch.setattr(task_registry.celery_app.control, "revoke", revoke)
+
+    delete_project(client, superuser_headers, project_slug)
+
+    revoke.assert_called_once_with("running-task", terminate=True, signal="SIGKILL")
+    assert registry.get_computing_task("running-task") is None
+    status = client.get(
+        f"/api/projects/status?project_name={project_slug}", headers=superuser_headers
+    ).json()
+    assert status == "not existing"

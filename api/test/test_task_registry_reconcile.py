@@ -65,3 +65,34 @@ def test_no_worker_answer_changes_nothing(registry, monkeypatch):
     registry._reconcile_tasks()
     assert ended == []
     assert registry.get_computing_task("t1") is not None
+
+
+@pytest.mark.parametrize("state", ["PENDING", "STARTED", "PROGRESS"])
+def test_kill_ends_a_running_abortable_task_at_once(registry, monkeypatch, state):
+    registry, ended = registry
+    monkeypatch.setattr(tr, "celery_task_state", lambda task_id: state)
+    monkeypatch.setattr(tr, "AbortableAsyncResult", MagicMock())
+    revoke = MagicMock()
+    monkeypatch.setattr(celery_app.control, "revoke", revoke)
+
+    registry.stop_project_tasks("p", kill=True)
+
+    revoke.assert_called_once_with("t1", terminate=True, signal="SIGKILL")
+    assert ended == ["stopped"]
+    assert registry.get_computing_task("t1") is None
+    assert registry.projects_with_running_tasks() == set()
+
+
+def test_stop_without_kill_waits_for_a_running_abortable_task(registry, monkeypatch):
+    registry, ended = registry
+    monkeypatch.setattr(tr, "celery_task_state", lambda task_id: "PROGRESS")
+    monkeypatch.setattr(tr, "AbortableAsyncResult", MagicMock())
+    revoke = MagicMock()
+    monkeypatch.setattr(celery_app.control, "revoke", revoke)
+
+    registry.stop_project_tasks("p")
+
+    revoke.assert_called_once_with("t1")
+    assert ended == []
+    task = registry.get_computing_task("t1")
+    assert task is not None and task.stopping

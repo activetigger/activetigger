@@ -167,7 +167,10 @@ class TaskRegistry:
         task_class = cast(ActiveTiggerTask, celery_app.tasks[task_name])
         return isinstance(task_class, AbortableTask)
 
-    def stop_task(self, computing_task: TaskComputing):
+    def stop_task(self, computing_task: TaskComputing, kill: bool = False):
+        """
+        Stop a task; kill=True does not let a running task finish cleanly
+        """
         task_id = computing_task.id
         abortable = TaskRegistry.is_task_abortable(computing_task.kind)
         # read before abort() overwrites the state; PENDING = not picked up by a worker
@@ -178,12 +181,13 @@ class TaskRegistry:
             print(f"Aborting {task_id} {type(task).__name__}")
             # abort() is a fallback flag; revoke drops a task still in the queue
             task.abort()
+        if abortable and not kill:
             celery_app.control.revoke(task_id)
         else:
             print(f"Revoke task {task_id}")
             celery_app.control.revoke(task_id, terminate=True, signal="SIGKILL")
 
-        if abortable and started:
+        if abortable and started and not kill:
             # still using its files: ends when it sees the abort and calls back
             with self._lock:
                 if task_id in self._computing_tasks:
@@ -229,13 +233,15 @@ class TaskRegistry:
         for ct in computing_tasks_to_stop:
             self.stop_task(ct)
 
-    def stop_project_tasks(self, project_slug: str, username: str = "system") -> None:
+    def stop_project_tasks(
+        self, project_slug: str, username: str = "system", kill: bool = False
+    ) -> None:
         """
         Stop every task of a project (deleted, cleaned or reset)
         """
         # copy: stop_process removes entries from the list
         for computing_task in self.project_computing_tasks(project_slug):
-            self.stop_task(computing_task)
+            self.stop_task(computing_task, kill=kill)
 
     def stop_all_tasks(self):
         """

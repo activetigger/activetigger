@@ -624,11 +624,11 @@ class Orchestrator:
             self.start_project(project_slug)
             project = self.projects[project_slug]
 
-        # workers must not keep writing into the deleted directory
-        self.task_registry.stop_project_tasks(project_slug, username)
+        # workers must not keep writing into the deleted directory: kill, don't wait
+        self.task_registry.stop_project_tasks(project_slug, username, kill=True)
 
         # clean current memory
-        self.stop_project(project_slug)
+        self.projects.pop(project_slug, None)
 
         # delete the project
         try:
