@@ -14,9 +14,22 @@ TOKENIZER_PROBE = (
 )
 
 
+def cap_max_length(max_length: int, model_max_length: int, logger: logging.Logger) -> int:
+    """Cap a requested sequence length and explain when the model limit applies."""
+    if max_length > model_max_length:
+        logger.warning(
+            "Maximum token length %d exceeds the model context window of %d tokens; "
+            "input sequences will be truncated to %d tokens.",
+            max_length,
+            model_max_length,
+            model_max_length,
+        )
+    return min(max_length, model_max_length)
+
+
 def load_tokenizer(name_or_path, **kwargs):
     """
-    AutoTokenizer checked against the repo's tokenizer.json, 
+    AutoTokenizer checked against the repo's tokenizer.json,
     with fallback on mismatch, solve a regression problem
     """
     name_or_path = str(name_or_path)

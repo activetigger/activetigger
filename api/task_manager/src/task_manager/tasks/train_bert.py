@@ -28,6 +28,7 @@ from activetigger.functions import (
 )
 from activetigger.monitoring import TaskTimer
 from activetigger.tasks.utils import (
+    cap_max_length,
     length_after_tokenizing,
     load_tokenizer,
     retrieve_model_max_length,
@@ -386,7 +387,7 @@ class TrainBert:
             max_length = original_max_length
 
         # cap max_length to the model's supported maximum
-        max_length = min(max_length, base_model_max_length)
+        max_length = cap_max_length(max_length, base_model_max_length, self.logger)
         # evaluate the proportion of elements truncated
         percentage_truncated = int(100 * (texts.apply(get_n_tokens).dropna() > max_length).mean())
 

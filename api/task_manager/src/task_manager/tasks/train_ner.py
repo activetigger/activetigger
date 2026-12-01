@@ -32,7 +32,7 @@ from activetigger.datamodels import EventsDict, LMParametersModel
 from activetigger.functions import get_device, release_device_memory
 from activetigger.monitoring import TaskTimer
 from activetigger.ner_metrics import compute_ner_metrics
-from activetigger.tasks.utils import load_tokenizer, retrieve_model_max_length
+from activetigger.tasks.utils import cap_max_length, load_tokenizer, retrieve_model_max_length
 from pydantic import BaseModel
 from transformers import (
     AutoModelForTokenClassification,
@@ -653,7 +653,11 @@ class TrainNer:
                 f"NER training requires it for word_ids() and offset_mapping. "
                 f"Choose a model whose tokenizer is Rust-backed."
             )
-        effective_max_length = min(self.max_length, retrieve_model_max_length(self.base_model))
+        effective_max_length = cap_max_length(
+            self.max_length,
+            retrieve_model_max_length(self.base_model),
+            self.logger,
+        )
         self.max_length = effective_max_length
 
         full_ds = self.__tokenize_and_align(self.df, tokenizer, label2id, effective_max_length)
