@@ -35,6 +35,7 @@ import {
   newNerModel,
 } from '../types';
 import config from './config';
+import { fetchWithRetry } from './fetchWithRetry.mjs';
 import { HttpError, formatApiError } from './HTTPError';
 import { useNotifications } from './notifications';
 import { useAppContext } from './useAppContext';
@@ -45,22 +46,6 @@ import { useChunkedUpload } from './useChunkedUpload';
 /**
  * API methods
  */
-
-// retry requests killed at the network level before any response arrived
-// (the GENES proxy resets HTTP/2 connections; Firefox surfaces them as CORS
-// errors with a null status where Chrome retries silently)
-async function fetchWithRetry(input: Request, signal?: AbortSignal): Promise<Response> {
-  let attempt = 0;
-  for (;;) {
-    try {
-      return await fetch(input.clone(), signal ? { signal } : undefined);
-    } catch (error) {
-      attempt += 1;
-      if ((error as Error).name === 'AbortError' || attempt > 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
-    }
-  }
-}
 
 // Add a timeout to the default fetch
 async function fetchWithTimeout(input: Request) {
