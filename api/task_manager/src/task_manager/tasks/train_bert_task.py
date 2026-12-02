@@ -1,4 +1,3 @@
-
 from activetigger.datamodels import EventsDict, TaskComputing
 
 from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName, TaskNames

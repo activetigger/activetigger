@@ -12,8 +12,8 @@ from task_manager.tasks.callback_tasks import (
 )
 
 # tasks run synchronously in the test process: no broker, no worker.
-# Must come before importing the app: building the orchestrator purges the
-# celery queues, which would hit the real redis (and the dev workers) otherwise.
+# Must come before importing the app: building the orchestrator restores the
+# tasks celery holds, which would read the real redis (and the dev tasks) otherwise.
 celery_app.conf.update(
     task_always_eager=True,
     task_store_eager_result=True,

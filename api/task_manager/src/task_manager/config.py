@@ -34,6 +34,9 @@ api_url = os.environ.get(
 api_task_success_route = f"{api_url}/tasks/done"
 api_task_failure_route = f"{api_url}/tasks/failed"
 
+# seconds a worker keeps retrying to deliver a task result to the API (covers an API restart)
+callback_retry_window = max(60, int(os.environ.get("CALLBACK_RETRY_WINDOW", 3600)))
+
 # header carrying the shared secret that authenticates workers on the callback routes
 TASK_TOKEN_HEADER = "X-Task-Token"
 

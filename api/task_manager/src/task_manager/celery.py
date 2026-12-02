@@ -19,9 +19,11 @@ celery_app.autodiscover_tasks(tasks_files)
 # Optional configuration, see the application user guide.
 celery_app.conf.update(
     task_default_queue="CPU",
-    result_expires=24*3600,
+    result_expires=24 * 3600,
     # STARTED state: lets the API tell a queued task from a running one
     task_track_started=True,
+    # records also carry name, kwargs and worker: the API rebuilds its registry from them
+    result_extended=True,
     # a task reserved longer than this is redelivered and would run twice
     broker_transport_options={"visibility_timeout": visibility_timeout},
     # reserve one task per process, the rest stay in the queue

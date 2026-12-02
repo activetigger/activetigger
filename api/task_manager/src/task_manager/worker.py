@@ -95,7 +95,9 @@ def start_gpu_worker_pool():
     Constraints: CUDA must never be initialised in the parent, i.e. at import
     time of a task module, and a child is daemonic, so a task cannot start
     sub-processes (DataLoader num_workers must be 0).
-    Solo (--pool=solo) is the alternative if prefork causes trouble.
+    Solo (--pool=solo) is not supported: a solo worker answers no control
+    command while it runs a task, so the API cannot tell it from a dead worker
+    and drops its task as lost after a few minutes.
     """
     _trace_cuda_init()
     args = [

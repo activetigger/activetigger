@@ -28,10 +28,11 @@ class TaskCallback(ABC):
         if (
             project_slug
             and TaskRegistry.task_scope(cls.task_name) == "project"
-            and project_slug in orchestrator.projects
+            and orchestrator.exists(project_slug)
         ):
+            # not in memory after an API restart or an eviction
+            orchestrator.start_project(project_slug)
             return orchestrator.projects[project_slug]
-        # TODO: what if the project has been taken down meanwhile
         return None
 
     @classmethod
@@ -148,8 +149,7 @@ class TaskCallback(ABC):
                         (
                             f"Error for task {cls.task_name} : CUDA was initialised in the worker "
                             "parent process, so GPU tasks cannot run in the prefork children. "
-                            "Check the worker logs (TASKMANAGER_TRACE_CUDA_INIT=1 shows the cause) "
-                            "or run the GPU worker with --pool=solo."
+                            "Check the worker logs (TASKMANAGER_TRACE_CUDA_INIT=1 shows the cause)."
                         )
                     )
                 # generic message for GPU errors

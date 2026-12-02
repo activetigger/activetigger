@@ -8,12 +8,9 @@ from pathlib import Path
 
 import docx
 import pandas as pd
-from celery.result import AsyncResult
-from celery.states import FAILURE, PENDING, REVOKED
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from task_manager.active_tigger_task import QueueName
-from task_manager.celery import celery_app
 from task_manager.tasks.prepare_dataset_task import PrepareDatasetTask, PrepareDatasetTaskInputs
 
 from activetigger.config import config
@@ -22,12 +19,10 @@ from activetigger.datamodels import (
     PrepareSplitModel,
     PrepareStatusModel,
     PrepareTaskModel,
+    TaskEndedEvent,
 )
 from activetigger.functions import safe_upload_path, slugify
 from activetigger.task_registry import TaskRegistry
-from activetigger.tasks.task_manager_client import (
-    celery_tasks_in_flight,
-)
 
 
 class Toolbox:
@@ -41,17 +36,28 @@ class Toolbox:
     MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
     SESSION_MAX_AGE_SECONDS = 24 * 3600
     PREVIEW_ROWS = 5
-    # file in the session directory holding the id of its split task; its
-    # modification time is when the task was launched
+    # file in the session directory holding the id of its split task
     TASK_FILE = "task"
-    # a task still PENDING with no progress after this delay was lost (redis
-    # flushed, state expired, worker killed before it started)
-    LOST_TASK_GRACE_SECONDS = 300
+    # file holding why the split task of that id ended without a result
+    ERROR_PREFIX = "error_"
 
     task_registry: TaskRegistry
 
     def __init__(self, task_registry: TaskRegistry):
         self.task_registry = task_registry
+        task_registry.subscribe_task_end(self._on_task_ended)
+
+    def _on_task_ended(self, event: TaskEndedEvent) -> None:
+        """
+        Keep why a split ended without a result: celery forgets an ended task
+        """
+        ct = event.computing_task
+        if ct.kind != PrepareDatasetTask.name or event.reason == "finished":
+            return
+        error = event.error_message or "Task failed"
+        if event.reason == "stopped" or "interrupted by user" in error:
+            error = "Task cancelled"
+        ct.inputs.path_session.joinpath(f"{self.ERROR_PREFIX}{ct.id}").write_text(error)
 
     def _user_dir(self, username: str) -> Path:
         return Path(config.data_path).joinpath("prepare", slugify(username))
@@ -282,30 +288,14 @@ class Toolbox:
             df = pd.read_parquet(path_result)
             return PrepareStatusModel(status="done", n_rows=len(df), preview=self._preview(df))
 
-        result = AsyncResult(task_id, app=celery_app)
-        state = result.state
-        if state in (REVOKED, "ABORTED"):
-            return PrepareStatusModel(status="failed", error="Task cancelled")
-        if state == FAILURE:
-            error = str(result.result) if result.result is not None else "Task failed"
-            if "interrupted by user" in error:
-                error = "Task cancelled"
-            return PrepareStatusModel(status="failed", error=error)
+        error_file = session_dir.joinpath(f"{self.ERROR_PREFIX}{task_id}")
+        if error_file.exists():
+            return PrepareStatusModel(status="failed", error=error_file.read_text())
+        if self.task_registry.get_computing_task(task_id) is None:
+            return PrepareStatusModel(status="failed", error="Task lost, please relaunch the split")
 
         # queued or running: the worker reports progress once it starts
         progress_report = self.task_registry.task_progress(task_id)
-        if progress_report is None and state == PENDING:
-            # celery forgets tasks (result_expires, redis restart). After the grace
-            # period, ask the broker and the workers: a task still queued behind a
-            # long GPU job is pending, one nobody holds is gone
-            launched = session_dir.joinpath(self.TASK_FILE).stat().st_mtime
-            if time.time() - launched > self.LOST_TASK_GRACE_SECONDS:
-                in_flight = celery_tasks_in_flight()
-                if in_flight is not None and task_id not in in_flight:
-                    return PrepareStatusModel(
-                        status="failed",
-                        error="Task lost (no worker reported it), please relaunch the split",
-                    )
         status = "running" if progress_report is not None else "pending"
         return PrepareStatusModel(
             status=status, progress=progress_report["progress"] if progress_report else None

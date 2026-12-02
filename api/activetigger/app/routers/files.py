@@ -67,8 +67,8 @@ def copy_existing_data(
         test_rights(ProjectAction.GET, current_user.username, source_name)
         source_path = Path(orchestrator.path) / source_name / config.data_all
 
-    # folder of the project to be created; the name stays reserved for /projects/new
-    project_path = orchestrator.claim_project_dir(project_name)
+    # folder of the project to be created, held for as long as the copy takes
+    project_path = orchestrator.claim_project_dir(project_name, ttl=float("inf"))
     try:
         # copy the full dataset
         shutil.copyfile(source_path, project_path.joinpath(config.data_all))
@@ -76,3 +76,5 @@ def copy_existing_data(
         shutil.rmtree(project_path, ignore_errors=True)
         orchestrator.release_project_name(project_name)
         raise HTTPException(status_code=500, detail=str(e)) from e
+    # the name stays reserved for /projects/new
+    orchestrator.expire_project_name(project_name)

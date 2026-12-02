@@ -15,10 +15,20 @@ from activetigger.app.dependencies import (
     verified_user,
 )
 from activetigger.datamodels import UserInDBModel
+from activetigger.orchestrator import get_orchestrator
 from activetigger.tasks import all_callbacks
 
 router = APIRouter(tags=["tasks"])
 logger = logging.getLogger("activetigger.fastapi.tasks")
+
+
+def _no_callback(task_id: str, task_name: str) -> HTTPException:
+    """
+    End a task nothing can process: the worker does not retry a 404
+    """
+    detail = f"No callback for task {task_name}"
+    get_orchestrator().task_registry.on_task_end(task_id, "error", error_message=detail)
+    return HTTPException(status_code=404, detail=detail)
 
 
 @router.post("/tasks/done", dependencies=[Depends(verified_task_worker)])
@@ -30,7 +40,7 @@ def task_success_callback(body: SuccessCallbackPayload = Body(...)):
 
     callback = all_callbacks.task_callbacks.get(body.task_name)
     if callback is None:
-        raise HTTPException(status_code=404, detail=f"No callback for task {body.task_name}")
+        raise _no_callback(body.task_id, body.task_name)
     logger.info(f"execute callback for task {body.task_name} {body.task_id}")
     callback.on_complete(body)
     return True
@@ -45,7 +55,7 @@ def task_failure_callback(body: FailureCallbackPayload = Body(...)):
 
     callback = all_callbacks.task_callbacks.get(body.task_name)
     if callback is None:
-        raise HTTPException(status_code=404, detail=f"No callback for task {body.task_name}")
+        raise _no_callback(body.task_id, body.task_name)
     logger.info(f"execute callback for task {body.task_name} {body.task_id}")
     callback.on_failure(body)
     return True

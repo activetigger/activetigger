@@ -392,8 +392,8 @@ class PredictImage:
             # with num_workers=0 — the GPU sat idle between batches. Only
             # spin up workers when there are enough batches to amortize
             # their start-up cost. A celery prefork child is daemonic and
-            # cannot spawn sub-processes at all (the GPU pool is solo, so
-            # it can): fall back to in-process loading there.
+            # cannot spawn sub-processes at all: fall back to in-process
+            # loading there.
             num_workers = min(4, n_batches) if n_batches >= 4 else 0
             if multiprocessing.current_process().daemon:
                 num_workers = 0

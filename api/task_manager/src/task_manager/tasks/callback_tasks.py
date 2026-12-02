@@ -23,6 +23,11 @@ class CallbackDeliveryError(Exception):
 
 
 CALLBACK_TIMEOUT = (5, 60)
+# a refused callback is retried at this pace for config.callback_retry_window
+CALLBACK_RETRY_DELAY = 30
+CALLBACK_MAX_RETRIES = config.callback_retry_window // CALLBACK_RETRY_DELAY
+# no callback for the task (404), unreadable payload (422)
+PERMANENT_REFUSALS = (404, 422)
 
 
 class SuccessCallbackPayload(BaseModel):
@@ -44,8 +49,8 @@ class TaskResultForCallback[R](BaseModel):
 
 def _post_callback(url: str, payload: BaseModel) -> None:
     """
-    Deliver a callback to the API. Network errors and 5xx raise CallbackDeliveryError
-    so the task is retried; a 4xx is logged and dropped, a retry would not change it.
+    Deliver a callback to the API. A refusal raises CallbackDeliveryError so the
+    task is retried, except a 404/422: a retry would not change it.
     """
     logger = get_task_logger("callback")
     logger.info(f"Sending callback {url} {payload}")
@@ -57,11 +62,11 @@ def _post_callback(url: str, payload: BaseModel) -> None:
     except requests.RequestException as e:
         logger.error(f"Callback {url} rejected: {type(e).__name__}:{e} ")
         raise CallbackDeliveryError(f"{type(e).__name__}: {e}") from e
-    if 400 <= response.status_code < 500:
-        logger.error(f"Callback {url} refused: {response.status_code} - {response.text[:300]}")
+    if response.status_code in PERMANENT_REFUSALS:
+        logger.error(f"Callback {url} dropped: {response.status_code} - {response.text[:300]}")
         return
     if not response.ok:
-        logger.info(f"Callback response: {response.status_code} - {response.text}")
+        logger.error(f"Callback {url} refused: {response.status_code} - {response.text[:300]}")
         raise CallbackDeliveryError(f"HTTP {response.status_code}: {response.text[:300]}")
     logger.info(f"Callback response: {response.status_code} - {response.text}")
 
@@ -69,12 +74,9 @@ def _post_callback(url: str, payload: BaseModel) -> None:
 class SuccessCallbackTask(Task):
     queue: QueueName = QueueName.CPU
     name = "success_callback"
-    # retry settings
     autoretry_for = (CallbackDeliveryError,)
-    retry_backoff = True  # 1s, 2s, 4s, 8s...
-    retry_backoff_max = 32
-    retry_jitter = True
-    max_retries = 5
+    default_retry_delay = CALLBACK_RETRY_DELAY
+    max_retries = CALLBACK_MAX_RETRIES
 
     def run(self, retval, task_name: TaskNames, main_task_id: str):
 
@@ -98,10 +100,8 @@ class FailureCallbackTask(Task):
     name = "failure_callback"
     queue = QueueName.CPU
     autoretry_for = (CallbackDeliveryError,)
-    retry_backoff = True
-    retry_backoff_max = 32
-    retry_jitter = True
-    max_retries = 5
+    default_retry_delay = CALLBACK_RETRY_DELAY
+    max_retries = CALLBACK_MAX_RETRIES
 
     def run(
         self,

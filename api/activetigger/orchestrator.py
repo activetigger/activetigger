@@ -12,6 +12,7 @@ import shutil
 import threading
 import time
 import traceback
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 from pathlib import Path
@@ -59,9 +60,6 @@ from activetigger.messages import Messages
 from activetigger.monitoring import Monitoring
 from activetigger.project import Project, _detect_span_scheme
 from activetigger.task_registry import TaskRegistry
-from activetigger.tasks.task_manager_client import (
-    purge_celery_tasks,
-)
 from activetigger.toolbox import Toolbox
 from activetigger.uploads import get_upload_staging
 from activetigger.users import Users
@@ -125,6 +123,8 @@ class Orchestrator:
 
         # projects in memory
         self.projects = {}
+        # a request and a task callback must not load the same project twice
+        self._project_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
         self.task_registry = TaskRegistry(monitoring=self.monitoring)
         self.toolbox = Toolbox(self.task_registry)
         # subscribe orchestrator-level bookkeeping in task registry
@@ -147,12 +147,11 @@ class Orchestrator:
         self._update_task: asyncio.Task | None = None
         self.ensure_update_task()
 
-        # drop tasks left by a previous API process
+        # pick up the tasks a previous API process left in celery
         try:
-            counts = purge_celery_tasks()
-            print(f"Celery tasks purged at startup: {counts}")
+            print(f"Celery tasks restored at startup: {self.task_registry.restore()}")
         except Exception as e:
-            print(f"Error while purging celery tasks at startup: {e}")
+            print(f"Error while restoring celery tasks at startup: {e}")
 
         # create the demo project if not existing at startup
         try:
@@ -434,9 +433,10 @@ class Orchestrator:
             raise InvalidInputError("The project name is not valid - empty")
         return project_slug
 
-    def claim_project_dir(self, project_name: str, ttl: int = 120) -> Path:
+    def claim_project_dir(self, project_name: str, ttl: float = 120) -> Path:
         """
-        Create the folder of a project about to be created and reserve its name.
+        Create the folder of a project about to be created and reserve its name
+        (ttl=inf: until released or given a deadline with expire_project_name).
         A folder with no database row, task or reservation was left by an
         interrupted creation (API restart): it is replaced.
         """
@@ -455,6 +455,15 @@ class Orchestrator:
             project_path.mkdir(parents=True)
             self._name_reservations[project_slug] = time.time() + ttl
             return project_path
+
+    def expire_project_name(self, project_name: str, ttl: float = 120) -> None:
+        """
+        Give a held reservation a deadline: the creation must start within ttl seconds
+        """
+        with self._name_lock:
+            project_slug = slugify(project_name)
+            if project_slug in self._name_reservations:
+                self._name_reservations[project_slug] = time.time() + ttl
 
     def release_project_name(self, project_name: str) -> None:
         """
@@ -552,17 +561,20 @@ class Orchestrator:
 
     def start_project(self, project_slug: str) -> None:
         """
-        Load project in server
+        Load project in server (no-op when already loaded)
         """
         if not self.exists(project_slug):
             raise NotFoundError("This project does not exist")
 
-        try:
-            self.projects[project_slug] = self._new_project(project_slug)
-        except Exception as e:
-            raise Exception(
-                f"Error while loading project {project_slug}: {e} - {traceback.format_exc()}"
-            ) from e
+        with self._project_locks[project_slug]:
+            if project_slug in self.projects:
+                return
+            try:
+                self.projects[project_slug] = self._new_project(project_slug)
+            except Exception as e:
+                raise Exception(
+                    f"Error while loading project {project_slug}: {e} - {traceback.format_exc()}"
+                ) from e
 
     def stop_project(self, project_slug: str) -> None:
         """
@@ -671,6 +683,7 @@ class Orchestrator:
 
         # clean current memory
         self.projects.pop(project_slug, None)
+        self._project_locks.pop(project_slug, None)
 
         # delete the project
         try:

@@ -1,19 +1,25 @@
+import base64
+import inspect
 import json
-from typing import cast
+import typing
+from typing import Iterator, NamedTuple, cast
 
 import redis
-from celery import uuid
-from celery.contrib.abortable import AbortableAsyncResult, AbortableTask
+from celery.contrib.abortable import ABORTED
 from celery.result import AsyncResult
-from celery.utils.log import get_task_logger
-from task_manager.active_tigger_task import QueueName
+from celery.states import REVOKED
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName
 from task_manager.celery import celery_app
+from task_manager.task_input import TaskInputs
 
 from task_manager import config
 
-logger = get_task_logger("stop_signal")
-
 _client: redis.Redis | None = None
+
+# redis keys where kombu keeps the messages prefetched by the workers
+_transport_options = celery_app.conf.broker_transport_options or {}
+UNACKED_KEY = _transport_options.get("unacked_key", "unacked")
+UNACKED_INDEX_KEY = _transport_options.get("unacked_index_key", "unacked_index")
 
 
 def redis_client() -> redis.Redis:
@@ -29,51 +35,20 @@ def redis_client() -> redis.Redis:
 # collections of utils methods to interact with celery task_manager
 
 
-def new_task_id(task) -> tuple[str, bool]:
+class HeldTask(NamedTuple):
     """
-    Pre-allocate the id and the abortable flag so the process entry can exist before the task is sent
+    A task celery holds, with what is needed to rebuild its registry entry
     """
-    return uuid(), isinstance(task, AbortableTask)
+
+    name: str
+    kwargs: dict
 
 
-def _stop_celery_task(task_id: str, abortable: bool | None):
-
-    if abortable:
-        task = AbortableAsyncResult(task_id, app=celery_app)
-        print(f"Aborting {task_id} {type(task).__name__}")
-        # abort() is a fallback flag; revoke drops a task still in the queue
-        task.abort()
-        celery_app.control.revoke(task_id)
-    else:
-        print(f"Revoke task {task_id}")
-        celery_app.control.revoke(task_id, terminate=True, signal="SIGKILL")
-
-
-def purge_celery_tasks() -> dict[str, int]:
+def task_inputs_model(task_name: str) -> type[TaskInputs]:
     """
-    Drop every queued task and stop every task the workers hold.
+    Pydantic model of the `inputs` argument of a task
     """
-    if celery_app.conf.task_always_eager:
-        return {"purged": 0, "stopped": 0}
-    purged = 0
-    with celery_app.connection_for_write() as conn:
-        channel = conn.default_channel
-        for queue in QueueName:
-            purged += channel.queue_purge(str(queue)) or 0
-        # messages prefetched by a worker that died are in neither the queue nor
-        # an inspect report: redis would redeliver them after the visibility timeout
-        purged += channel.client.hlen(channel.unacked_key) or 0
-        channel.client.delete(channel.unacked_key, channel.unacked_index_key)
-    # running (active) and prefetched (reserved) tasks are no longer in the queue
-    stopped = 0
-    inspect = celery_app.control.inspect(timeout=2)
-    for report in (inspect.active() or {}, inspect.reserved() or {}):
-        for tasks in report.values():
-            for t in tasks:
-                task = celery_app.tasks.get(t["name"])
-                _stop_celery_task(t["id"], isinstance(task, AbortableTask))
-                stopped += 1
-    return {"purged": purged, "stopped": stopped}
+    return typing.get_type_hints(inspect.unwrap(celery_app.tasks[task_name].run))["inputs"]
 
 
 def celery_task_state(task_id: str) -> str:
@@ -83,29 +58,115 @@ def celery_task_state(task_id: str) -> str:
     return AsyncResult(task_id, app=celery_app).state
 
 
-def celery_tasks_in_flight() -> set[str] | None:
+def celery_task_record(task_id: str) -> dict:
     """
-    Ids of the tasks still queued (broker lists) or held by a worker (active,
-    reserved). None when no worker answered: nothing can be concluded then.
+    Backend record of a task: status, worker, date_done (status PENDING when unknown)
     """
-    inspect = celery_app.control.inspect(timeout=2)
-    held: set[str] = set()
-    answered = False
-    for report in (inspect.active(), inspect.reserved()):
-        if report is None:
-            continue
-        answered = True
-        for tasks in report.values():
-            held.update(t["id"] for t in tasks)
-    if not answered:
-        return None
-    # queued messages: kombu redis transport stores one JSON message per list entry
+    return celery_app.backend.get_task_meta(task_id)
+
+
+def forget_celery_task(task_id: str) -> None:
+    """
+    Delete the backend record of a task the API has ended
+    """
+    AsyncResult(task_id, app=celery_app).forget()
+
+
+def celery_active_tasks() -> set[str]:
+    """
+    Ids of the tasks the workers are running; a dead or silent worker reports nothing
+    """
+    report = celery_app.control.inspect(timeout=2).active() or {}
+    return {t["id"] for tasks in report.values() for t in tasks}
+
+
+def _queued_messages() -> Iterator[dict]:
+    """
+    Messages waiting in a queue (kombu redis transport)
+    """
     r = redis_client()
     for queue in QueueName:
         for raw in cast(list, r.lrange(str(queue), 0, -1)):
             try:
-                task_id = json.loads(raw)["headers"]["id"]
-            except (ValueError, KeyError, TypeError):
+                yield json.loads(raw)
+            except ValueError:
                 continue
-            held.add(task_id)
-    return held
+
+
+def _broker_messages() -> Iterator[dict]:
+    """
+    Messages waiting in a queue or prefetched by a worker
+    """
+    yield from _queued_messages()
+    for raw in cast(list, redis_client().hvals(UNACKED_KEY)):
+        yield json.loads(raw)[0]
+
+
+def celery_waiting_tasks() -> set[str]:
+    """
+    Ids of the tasks waiting to run: in a queue, or prefetched by a live worker
+    """
+    # queues first: a message moving to a worker meanwhile is seen there
+    waiting: set[str] = set()
+    for message in _queued_messages():
+        try:
+            waiting.add(message["headers"]["id"])
+        except (KeyError, TypeError):
+            continue
+    reserved = celery_app.control.inspect(timeout=2).reserved() or {}
+    return waiting | {t["id"] for tasks in reserved.values() for t in tasks}
+
+
+def discard_celery_task(task_id: str) -> None:
+    """
+    Make sure a lost task never runs: revoke it and drop the message a dead worker prefetched
+    """
+    celery_app.control.revoke(task_id)
+    r = redis_client()
+    for tag, raw in cast(dict, r.hgetall(UNACKED_KEY)).items():
+        try:
+            if json.loads(raw)[0]["headers"]["id"] != task_id:
+                continue
+        except (ValueError, KeyError, TypeError, IndexError):
+            continue
+        r.hdel(UNACKED_KEY, tag)
+        r.zrem(UNACKED_INDEX_KEY, tag)
+
+
+def celery_held_tasks() -> dict[str, HeldTask]:
+    """
+    Application tasks celery still holds, by id. A task is in the broker until
+    it starts, then in the backend until the API forgets it.
+    """
+    # the API imports task modules lazily: register them all before filtering on them
+    celery_app.loader.import_default_modules()
+    held: dict[str, HeldTask] = {}
+
+    # not started yet: only the broker message knows the task
+    for message in _broker_messages():
+        try:
+            _, kwargs, _ = json.loads(base64.b64decode(message["body"]))
+            held[message["headers"]["id"]] = HeldTask(message["headers"]["task"], kwargs)
+        except (ValueError, KeyError, TypeError):
+            continue
+
+    # started or finished: the record carries name and kwargs (result_extended)
+    r = redis_client()
+    for key in r.scan_iter("celery-task-meta-*"):
+        raw = cast(bytes | None, r.get(key))
+        if raw is None:
+            continue
+        record = json.loads(raw)
+        task_id = record["task_id"]
+        if record["status"] in (REVOKED, ABORTED):
+            # stop requested: the record lost name and kwargs, the task is not restored
+            held.pop(task_id, None)
+        elif record.get("name"):
+            held[task_id] = HeldTask(record["name"], record["kwargs"])
+
+    # callbacks and celery internals are not tracked
+    return {
+        task_id: task
+        for task_id, task in held.items()
+        if isinstance(celery_app.tasks.get(task.name), ActiveTiggerTask)
+    }

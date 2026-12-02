@@ -1,16 +1,19 @@
 import threading
 import time
+from datetime import datetime
 from typing import Iterator, cast
 
 from celery import chord, uuid
 from celery.contrib.abortable import AbortableAsyncResult, AbortableTask
 from celery.result import AsyncResult
+from celery.states import FAILURE, PENDING, SUCCESS
 from task_manager.active_tigger_task import (
     ActiveTiggerTask,
     QueueName,
     TaskScope,
 )
 from task_manager.celery import celery_app
+from task_manager.config import callback_retry_window
 from task_manager.task_input import TaskInputs
 from task_manager.task_names import TaskNames
 from task_manager.tasks.callback_tasks import FailureCallbackTask, SuccessCallbackTask
@@ -24,7 +27,16 @@ from activetigger.datamodels import (
     TaskProgressState,
 )
 from activetigger.monitoring import Monitoring
-from activetigger.tasks.task_manager_client import celery_task_state, celery_tasks_in_flight
+from activetigger.tasks.task_manager_client import (
+    celery_active_tasks,
+    celery_held_tasks,
+    celery_task_record,
+    celery_task_state,
+    celery_waiting_tasks,
+    discard_celery_task,
+    forget_celery_task,
+    task_inputs_model,
+)
 
 
 class TaskRegistry:
@@ -49,19 +61,38 @@ class TaskRegistry:
         # orchestrator callbacks
         self._observers: list[TaskEndObserver] = []
 
-        # reconciliation is a BACKSTOP, the chord
-        # bodies guarantee callback delivery while any worker lives. It only
-        # fires for tasks orphaned by infra loss (worker container gone with
-        # the task, redis backend flushed) — nothing else will ever report them.
+        # reconcile ends the tasks no callback will ever report; a task must look
+        # lost for the whole grace (worker too busy to answer, state changing)
         self._reconcile_interval = 60
-        # the chord body retries delivery for ~1 min (exponential backoff +
-        # jitter); grace is comfortably above that so a slow-but-delivered
-        # callback is never dropped
         self._reconcile_grace = 180
         self._last_reconcile = 0.0
         self._orphaned_since: dict[str, float] = {}
 
     # ---------- public API ------------
+
+    def restore(self) -> int:
+        """
+        Rebuild the registry from what celery holds, after an API restart.
+        Best effort: a task that cannot be read is skipped, its callback will be ignored.
+        """
+        if celery_app.conf.task_always_eager:
+            return 0
+        for task_id, held in celery_held_tasks().items():
+            try:
+                inputs = task_inputs_model(held.name).model_validate(held.kwargs["inputs"])
+                computing_task = TaskComputing(
+                    id=task_id,
+                    kind=cast(TaskNames, held.name),
+                    user=inputs.user,
+                    project_slug=inputs.project_slug,
+                    inputs=inputs,
+                )
+            except Exception as e:
+                print(f"Task {held.name} {task_id} not restored: {e}")
+                continue
+            with self._lock:
+                self._computing_tasks[task_id] = computing_task
+        return len(self._computing_tasks)
 
     def start_task(
         self, task_name: TaskNames, inputs: TaskInputs, queue: QueueName | None = None
@@ -142,11 +173,22 @@ class TaskRegistry:
         if computing_task is None:
             return
         print(f"terminating {computing_task}")
+        self._forget(task_id)
         # TODO: monitoring does not support orchestrator scope tasks
-        if TaskRegistry.task_scope(computing_task.kind) == "project":
-            self.monitoring.close_process(task_id, events)
+        # bookkeeping and cleanup must not keep the observers from running
+        if (
+            TaskRegistry.task_scope(computing_task.kind) == "project"
+            and computing_task.project_slug
+        ):
+            try:
+                self.monitoring.close_process(task_id, events)
+            except Exception as e:
+                print(f"Could not close monitoring of task {task_id}: {e}")
         print(f"clean files {computing_task}")
-        self._clean_temp_files(computing_task)
+        try:
+            self._clean_temp_files(computing_task)
+        except Exception as e:
+            print(f"Could not clean temp files of task {task_id}: {e}")
         print(f"emit task _end {computing_task}")
         self._emit_task_end(
             TaskEndedEvent(
@@ -262,10 +304,13 @@ class TaskRegistry:
         """
         with self._lock:
             computing_task = self._computing_tasks.get(task_id)
-            if computing_task is None or computing_task.claimed:
-                return None
-            computing_task.claimed = True
-            return computing_task
+            if computing_task is not None and not computing_task.claimed:
+                computing_task.claimed = True
+                return computing_task
+        if computing_task is None:
+            # untracked (ended, or not restored): its record must not be restored later
+            self._forget(task_id)
+        return None
 
     def projects_with_running_tasks(self) -> set[str]:
         with self._lock:
@@ -332,6 +377,13 @@ class TaskRegistry:
             return self._computing_tasks.pop(task_id, None)
         return None
 
+    def _forget(self, task_id: str) -> None:
+        """Drop the celery record: what celery still holds at a restart is unfinished"""
+        try:
+            forget_celery_task(task_id)
+        except Exception as e:
+            print(f"Could not forget celery task {task_id}: {e}")
+
     def _clean_temp_files(self, computing_task: TaskComputing):
         task_class = cast(ActiveTiggerTask, celery_app.tasks[computing_task.kind])
         # clean temp files
@@ -367,64 +419,59 @@ class TaskRegistry:
 
     def _reconcile_tasks(self) -> None:
         """
-        Backstop for tasks orphaned by infra loss. With chord-mediated
-        callbacks, a task leaves the registry when the API acknowledges its
-        success/failure callback. An entry can therefore only linger if:
-
-        - its chord died with the infrastructure (worker container holding the
-          main task or a callback body disappeared, redis flushed): the task
-          is neither queued nor held by any worker, whatever its last state, or
-        - its celery state is terminal (SUCCESS/FAILURE/REVOKED) past the
-          grace period, meaning the whole retry envelope of the callback body
-          elapsed without delivery.
-
-        Both mean genuine loss: report loudly, not as routine cleanup.
+        End the tasks no callback will ever report: their worker is gone, or
+        their callback never reached the API
         """
         if celery_app.conf.task_always_eager:
             return
-        in_flight = celery_tasks_in_flight()
-        if in_flight is None:
-            # cannot verify anything: skip this round, retry next interval
-            return
+        # waiting first: a task starting meanwhile is seen as active
+        alive = celery_waiting_tasks() | celery_active_tasks()
         now = time.time()
 
         with self._lock:
             # a claimed task is held by its callback, however long that takes
-            tracked = {
-                ct.id: (ct.project_slug, ct.kind)
-                for ct in self._computing_tasks.values()
-                if not ct.claimed
-            }
-            # forget ids whose task left the registry meanwhile
-            for task_id in [t for t in self._orphaned_since if t not in tracked]:
-                del self._orphaned_since[task_id]
+            tracked = [ct.id for ct in self._computing_tasks.values() if not ct.claimed]
+        # forget ids whose task left the registry meanwhile
+        self._orphaned_since = {t: s for t, s in self._orphaned_since.items() if t in tracked}
 
-        for task_id, (slug, kind) in tracked.items():
-            # only a task still queued or held by a worker is safe: the state
-            # of a dead worker's task stays frozen (PENDING/STARTED/PROGRESS)
-            if task_id in in_flight:
+        for task_id in tracked:
+            reason = (
+                None if task_id in alive else self._lost_reason(celery_task_record(task_id), now)
+            )
+            if reason is None:
                 self._orphaned_since.pop(task_id, None)
                 continue
-
-            # held by nobody: orphan candidate, the grace covers a just-sent task
-            since = self._orphaned_since.setdefault(task_id, now)
-            if now - since < self._reconcile_grace:
+            if now - self._orphaned_since.setdefault(task_id, now) < self._reconcile_grace:
                 continue
 
             del self._orphaned_since[task_id]
-            state = celery_task_state(task_id)
-            reason = (
-                f"celery state {state}, not held by any worker"
-                if state != "PENDING"
-                else "unknown to celery: task and result lost (redis flushed?)"
-            )
-            # infra loss is exceptional now: make it visible
-            print(
-                f"ORPHANED TASK — dropping {task_id} ({kind}, {slug}): {reason}. "
-                f"No callback can ever arrive; investigate the workers/redis."
-            )
-            self.on_task_end(
-                task_id,
-                "lost",
-                error_message=f"Task {kind} {task_id} lost ({reason})",
-            )
+            computing_task = self.get_computing_task(task_id)
+            print(f"LOST TASK — dropping {task_id}: {reason}. Investigate the workers/redis.")
+            try:
+                # a message held by a dead worker would be redelivered and run untracked
+                discard_celery_task(task_id)
+            except Exception as e:
+                print(f"Could not discard celery task {task_id}: {e}")
+            if computing_task is not None and computing_task.stopping:
+                # the worker died before answering the stop
+                self.on_task_end(task_id, "stopped")
+            else:
+                self.on_task_end(task_id, "lost", error_message=f"Task {task_id} lost ({reason})")
+
+    @staticmethod
+    def _lost_reason(record: dict, now: float) -> str | None:
+        """
+        Why a task no queue or worker holds is lost, None if it is not
+        """
+        state = record["status"]
+        if state == PENDING:
+            return "no queue or worker holds it"
+        if state in (SUCCESS, FAILURE):
+            # finished: its callback is retried for callback_retry_window
+            done = record.get("date_done")
+            if isinstance(done, str):
+                done = datetime.fromisoformat(done)
+            if done is None or now - done.timestamp() < callback_retry_window:
+                return None
+            return "finished, but its callback never reached the API"
+        return f"celery state {state}, but worker {record.get('worker')} no longer runs it"
