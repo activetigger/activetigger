@@ -26,8 +26,10 @@ CALLBACK_TIMEOUT = (5, 60)
 # a refused callback is retried at this pace for config.callback_retry_window
 CALLBACK_RETRY_DELAY = 30
 CALLBACK_MAX_RETRIES = config.callback_retry_window // CALLBACK_RETRY_DELAY
-# no callback for the task (404), unreadable payload (422)
-PERMANENT_REFUSALS = (404, 422)
+# no callback for the task (404), unreadable payload (422), unattended exception when executing the callback (500)
+PERMANENT_REFUSALS = (404, 422, 500)
+# Note: the task callback execution is guarded and an exception in the task specific callback code will not generate a 500
+# we keep 500 as refusal in case of exception in the glue code before reaching callback code. Such an exception does not worth retrying.
 
 
 class SuccessCallbackPayload(BaseModel):
