@@ -39,6 +39,16 @@ class ActiveTiggerTask(Task, Generic[TInputs]):
     queue: QueueName = QueueName.CPU
     scope: TaskScope = "project"
 
+    # We store the callback_id as a Task kwargs in order to store it in celery
+    # but we don't need it in the run method so to avoid adding this technical arg in every task run method
+    # we remove (pop) it before calling the actual run.
+    callback_id: str | None = None
+
+    def __call__(self, *args, **kwargs):
+        # registry metadata: consumed here, never seen by run()
+        self.callback_id = kwargs.pop("callback_id", None)
+        return super().__call__(*args, **kwargs)
+
     # Progress state is used to monitor state in orchestrator
     def update_progress(self, progress: float, label: str | None = None):
         if not isinstance(self, AbortableActiveTiggerTask) or self.is_aborted() is False:

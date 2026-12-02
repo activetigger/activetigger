@@ -317,3 +317,51 @@ def test_computing_features_are_listed_by_feature_name(registry, monkeypatch):
             "kind": "extend_features",
         },
     }
+
+
+def test_finished_task_with_a_pending_callback_is_kept(registry, monkeypatch):
+    registry, ended = registry
+    monkeypatch.setattr(tr, "celery_active_tasks", lambda: set())
+    # record says finished long past the retry window,
+    # but the callback is running right now
+    monkeypatch.setattr(
+        tr,
+        "celery_task_record",
+        lambda task_id: _record("SUCCESS", age=tr.callback_retry_window + 1),
+    )
+    # first sweep: no callback in sight yet -> the grace period starts
+    registry._reconcile_tasks()
+    registry._orphaned_since["t1"] -= registry._reconcile_grace + 1
+    # the callback shows up before the grace expires
+    monkeypatch.setattr(tr, "celery_active_tasks", lambda: {"c1"})
+    registry._reconcile_tasks()
+    assert ended == []
+    assert registry.get_computing_task("t1") is not None
+    assert registry._orphaned_since == {}
+
+
+def test_finished_task_past_the_window_is_callback_lost(registry, monkeypatch):
+    registry, ended = registry
+    errors: list[str] = []
+    registry.subscribe_task_end(lambda e: errors.append(e.error_message))
+    monkeypatch.setattr(tr, "celery_active_tasks", lambda: set())
+    age = tr.callback_retry_window + 1
+    monkeypatch.setattr(tr, "celery_task_record", lambda task_id: _record("SUCCESS", age=age))
+    registry._reconcile_tasks()
+    registry._orphaned_since["t1"] -= registry._reconcile_grace + 1
+    registry._reconcile_tasks()
+    assert ended == ["lost"]
+    assert errors and "callback lost" in errors[-1]
+
+
+def test_unfinished_task_nobody_holds_is_task_lost(registry, monkeypatch):
+    registry, ended = registry
+    errors: list[str] = []
+    registry.subscribe_task_end(lambda e: errors.append(e.error_message))
+    monkeypatch.setattr(tr, "celery_active_tasks", lambda: set())
+    monkeypatch.setattr(tr, "celery_task_record", lambda task_id: _record("PROGRESS"))
+    registry._reconcile_tasks()
+    registry._orphaned_since["t1"] -= registry._reconcile_grace + 1
+    registry._reconcile_tasks()
+    assert ended == ["lost"]
+    assert errors and "task lost" in errors[-1]

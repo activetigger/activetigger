@@ -83,6 +83,7 @@ class TaskRegistry:
                 inputs = task_inputs_model(held.name).model_validate(held.kwargs["inputs"])
                 computing_task = TaskComputing(
                     id=task_id,
+                    callback_id=cast(str, held.kwargs.get("callback_id")),
                     kind=cast(TaskNames, held.name),
                     user=inputs.user,
                     project_slug=inputs.project_slug,
@@ -141,7 +142,7 @@ class TaskRegistry:
 
         try:
             main_task = (
-                task_class.s(inputs=inputs.model_dump(mode="json"))
+                task_class.s(inputs=inputs.model_dump(mode="json"), callback_id=callback_task_id)
                 .set(queue=queue or task_class.queue, task_id=task_id)
                 .on_error(FailureCallbackTask().s(task_name=task_name, main_task_id=task_id))
             )
@@ -421,23 +422,31 @@ class TaskRegistry:
     def _reconcile_tasks(self) -> None:
         """
         End the tasks no callback will ever report: their worker is gone, or
-        their callback never reached the API
+        their callback never reached the API. A finished main task is judged
+        by its chord callback: still held by a queue or a worker, it is alive;
+        gone for longer than the retry window, only its result is lost.
         """
         if celery_app.conf.task_always_eager:
             return
         # waiting first: a task starting meanwhile is seen as active
-        alive = celery_waiting_tasks() | celery_active_tasks()
+        waiting = celery_waiting_tasks()
+        active = celery_active_tasks()
+        alive = waiting | active
         now = time.time()
 
         with self._lock:
             # a claimed task is held by its callback, however long that takes
-            tracked = [ct.id for ct in self._computing_tasks.values() if not ct.claimed]
+            tracked = {
+                ct.id: ct.callback_id for ct in self._computing_tasks.values() if not ct.claimed
+            }
         # forget ids whose task left the registry meanwhile
         self._orphaned_since = {t: s for t, s in self._orphaned_since.items() if t in tracked}
 
-        for task_id in tracked:
+        for task_id, callback_id in tracked.items():
             reason = (
-                None if task_id in alive else self._lost_reason(celery_task_record(task_id), now)
+                None
+                if task_id in alive
+                else self._lost_reason(celery_task_record(task_id), now, callback_id, alive)
             )
             if reason is None:
                 self._orphaned_since.pop(task_id, None)
@@ -460,19 +469,28 @@ class TaskRegistry:
                 self.on_task_end(task_id, "lost", error_message=f"Task {task_id} lost ({reason})")
 
     @staticmethod
-    def _lost_reason(record: dict, now: float) -> str | None:
+    def _lost_reason(
+        record: dict, now: float, callback_id: str | None, alive: set[str]
+    ) -> str | None:
         """
-        Why a task no queue or worker holds is lost, None if it is not
+        Why a task no queue or worker holds is lost, None if it is not.
+        Distinguishes the work lost (nothing ever completed it) from the
+        callback lost (the task finished, but its result never reached the API).
         """
         state = record["status"]
         if state == PENDING:
-            return "no queue or worker holds it"
+            return "task lost: no queue or worker holds it"
         if state in (SUCCESS, FAILURE):
-            # finished: its callback is retried for callback_retry_window
+            # the chord callback may still be queued, running or between retries
+            if callback_id is not None and callback_id in alive:
+                return None
+
             done = record.get("date_done")
             if isinstance(done, str):
                 done = datetime.fromisoformat(done)
             if done is None or now - done.timestamp() < callback_retry_window:
                 return None
-            return "finished, but its callback never reached the API"
-        return f"celery state {state}, but worker {record.get('worker')} no longer runs it"
+            return "callback lost: task finished, but its callback never reached the API"
+        return (
+            f"task lost: celery state {state}, but worker {record.get('worker')} no longer runs it"
+        )
