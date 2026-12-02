@@ -79,6 +79,7 @@ class TaskRegistry:
             return 0
         for task_id, held in celery_held_tasks().items():
             try:
+                # recreate the task in memory
                 inputs = task_inputs_model(held.name).model_validate(held.kwargs["inputs"])
                 computing_task = TaskComputing(
                     id=task_id,
@@ -87,11 +88,11 @@ class TaskRegistry:
                     project_slug=inputs.project_slug,
                     inputs=inputs,
                 )
+                # store it in registry
+                with self._lock:
+                    self._computing_tasks[task_id] = computing_task
             except Exception as e:
                 print(f"Task {held.name} {task_id} not restored: {e}")
-                continue
-            with self._lock:
-                self._computing_tasks[task_id] = computing_task
         return len(self._computing_tasks)
 
     def start_task(
