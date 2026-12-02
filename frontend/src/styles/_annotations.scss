@@ -83,6 +83,14 @@
   border-radius: $border-radius;
 }
 
+// image frame needs a definite height even outside .annotation-block (e.g. visualization panel)
+.annotation-frame.image-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: var(--height);
+}
+
 .annotation-block {
   display: grid;
   // tag action button/grid size settings

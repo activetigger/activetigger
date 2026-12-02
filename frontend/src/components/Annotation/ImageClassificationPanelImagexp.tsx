@@ -71,7 +71,7 @@ export const ImageClassificationPanelImagexp: FC<ImageClassificationPanelImagexp
         </small>
       )}
       <div
-        className="annotation-frame"
+        className="annotation-frame image-frame"
         style={
           {
             '--height': `${displayConfig.textFrameHeight}vh`,
