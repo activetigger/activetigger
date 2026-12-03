@@ -90,7 +90,7 @@ export const HomePage: FC = () => {
                 <img src={logo} alt="ActiveTigger" style={{ height: '80px' }} />
                 <div className="text-start">
                   <h1 className="mb-0 fs-2 activetigger" style={{ color: '#ff9a3c' }}>
-                    Active Tigger
+                    ActiveTigger
                   </h1>
                   <h3 className="m-0 fs-5 text-muted fw-normal">Explore & Annotate Text</h3>
                 </div>
@@ -174,7 +174,7 @@ export const HomePage: FC = () => {
                 className="text-muted mt-4"
                 style={{ fontSize: '0.85rem', maxWidth: '600px', margin: '2rem auto' }}
               >
-                Active Tigger is an open source, community-driven tool.
+                ActiveTigger is an open source, community-driven tool.
                 <br />
                 <a
                   href="https://github.com/activetigger/activetigger/issues"

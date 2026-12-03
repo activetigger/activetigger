@@ -87,7 +87,7 @@ def encode_bert_embeddings(
                 raise TaskRevokedError()
 
             batch_texts = list(texts.iloc[start : start + batch_size])
-            encoded = tokenizer(  # ty: ignore[call-non-callable]
+            encoded = tokenizer(
                 batch_texts,
                 padding=True,
                 truncation=True,

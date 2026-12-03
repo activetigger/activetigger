@@ -69,9 +69,9 @@ async def lifespan(app: FastAPI):
     # its background loops weren't scheduled — start them now.
     orchestrator.ensure_update_task()
     app.state.orchestrator = orchestrator
-    print("Active Tigger starting")
+    print("ActiveTigger starting")
     yield
-    print("Active Tigger closing")
+    print("ActiveTigger closing")
 
 
 # starting the app

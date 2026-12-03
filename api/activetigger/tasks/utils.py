@@ -5,7 +5,7 @@ from tokenizers import Tokenizer
 from transformers import (
     AutoConfig,  # ty: ignore[possibly-missing-import]
     AutoTokenizer,  # ty: ignore[possibly-missing-import]
-    PreTrainedTokenizerFast,  # ty: ignore[possibly-missing-import]
+    PreTrainedTokenizerFast,
 )
 from transformers.utils import cached_file
 
@@ -16,7 +16,7 @@ TOKENIZER_PROBE = (
 
 def load_tokenizer(name_or_path, **kwargs):
     """
-    AutoTokenizer checked against the repo's tokenizer.json, 
+    AutoTokenizer checked against the repo's tokenizer.json,
     with fallback on mismatch, solve a regression problem
     """
     name_or_path = str(name_or_path)
@@ -37,7 +37,7 @@ def load_tokenizer(name_or_path, **kwargs):
         expected = reference.encode(TOKENIZER_PROBE).ids
     except Exception:
         return tokenizer
-    if tokenizer(TOKENIZER_PROBE)["input_ids"] == expected:
+    if tokenizer(TOKENIZER_PROBE)["input_ids"] == expected:  # ty: ignore[call-non-callable]
         return tokenizer
     # declared tokenizer class does not match tokenizer.json (e.g. camembertav2)
     logging.warning(f"Tokenizer class mismatch for {name_or_path}, loading tokenizer.json as is")

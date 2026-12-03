@@ -1,4 +1,4 @@
-# Active Tigger Task manager
+# ActiveTigger Task manager
 
 This package encapsulate tasks which are created by orchestrator but managed by Celery into pools of workers.
 

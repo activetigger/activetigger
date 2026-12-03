@@ -41,7 +41,7 @@ class Messages:
             raise Exception("Mail password is not configured")
         msg = EmailMessage()
         msg["Subject"] = subject
-        msg["From"] = f"Active Tigger <{self.mail_account}>"
+        msg["From"] = f"ActiveTigger <{self.mail_account}>"
         msg["To"] = to
         msg.set_content(body)
 
@@ -60,7 +60,7 @@ class Messages:
         if not self.mail_available:
             raise Exception("Mail service is not available")
 
-        subject = "Active Tigger - Password Reset"
+        subject = "ActiveTigger - Password Reset"
         body = f"""
         Hello,
 
@@ -71,7 +71,7 @@ class Messages:
         Please log in and change your password as soon as possible.
 
         Best regards,
-        The Active Tigger Team
+        The ActiveTigger Team
         """
         self.send_mail(mail, subject, body)
 

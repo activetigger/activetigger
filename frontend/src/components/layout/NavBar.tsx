@@ -82,7 +82,7 @@ const NavBar: FC<NavBarPropsType> = ({ currentPage }) => {
               className="d-inline-bock me-2"
               style={{ height: '50px' }}
             />
-            Active Tigger
+            ActiveTigger
           </Link>
         </div>
         <button

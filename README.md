@@ -1,4 +1,4 @@
-# Active Tigger
+# ActiveTigger
 
 [![License](https://img.shields.io/badge/license-EUPL1.2-blue.svg)](https://github.com/activetigger/activetigger/blob/main/LICENSE.md)
 [![Python Version](https://img.shields.io/badge/python-3.13+-blue)](https://www.python.org/downloads/)
@@ -221,10 +221,10 @@ Contributions are welcome! Please read the [Contributing Guide](CONTRIBUTING.md)
 
 ## Funding
 
-The development of Active Tigger is supported by : [DRARI Île-de-France](https://www.enseignementsup-recherche.gouv.fr/fr/drari-ile-de-france) [ECODEC](https://labex-ecodec.ensae.fr/) [Progedo](https://www.progedo.fr/) [ANR Pantagruel](https://anr.fr/Projet-ANR-23-IAS1-0001)
+The development of ActiveTigger is supported by : [DRARI Île-de-France](https://www.enseignementsup-recherche.gouv.fr/fr/drari-ile-de-france) [ECODEC](https://labex-ecodec.ensae.fr/) [Progedo](https://www.progedo.fr/) [ANR Pantagruel](https://anr.fr/Projet-ANR-23-IAS1-0001)
 
 ## AI Disclosure
 
 We use Claude Code to develop part of the code. Nevertheless, all content is reviewed at least by a human, and we try to keep the code auditable.
 
-[^1]: The current version is a refactor of [R Shiny ActiveTigger app (Julien Boelaert & Etienne Ollion)](https://gitlab.univ-lille.fr/julien.boelaert/activetigger). Active Tigger name is a pun that draws on the similarity between the words 'Tagger' and 'Tigger.'
+[^1]: The current version is a refactor of [R Shiny ActiveTigger app (Julien Boelaert & Etienne Ollion)](https://gitlab.univ-lille.fr/julien.boelaert/activetigger). ActiveTigger name is a pun that draws on the similarity between the words 'Tagger' and 'Tigger.'
