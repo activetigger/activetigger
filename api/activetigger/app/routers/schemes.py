@@ -14,7 +14,7 @@ from activetigger.datamodels import (
     SchemeModel,
     UserInDBModel,
 )
-from activetigger.errors import APIError
+from activetigger.errors import APIError, InvalidInputError
 from activetigger.orchestrator import get_orchestrator
 from activetigger.project import Project
 
@@ -219,6 +219,8 @@ def post_schemes(
     if action == "add":
         test_rights(ProjectAction.ADD, current_user.username, project.name)
         try:
+            if scheme.kind == "span" and project.params.kind == "image":
+                raise InvalidInputError("Span schemes are not available for image projects")
             project.schemes.add_scheme(
                 scheme.name, scheme.labels, scheme.kind, current_user.username
             )

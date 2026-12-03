@@ -293,7 +293,9 @@ export const SchemesManagement: FC<SchemeManagementProps> = ({
             <select id="scheme_kind" {...register('kind')}>
               <option value="multiclass">Multiclass</option>
               <option value="multilabel">Multilabel</option>
-              {developmentMode && <option value="span">Span (experimental)</option>}
+              {developmentMode && currentProject?.params.kind !== 'image' && (
+                <option value="span">Span (experimental)</option>
+              )}
             </select>
             <details style={{ marginTop: '10px' }}>
               <summary style={{ cursor: 'pointer' }}>Initial labels (optional)</summary>
