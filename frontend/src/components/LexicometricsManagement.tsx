@@ -161,7 +161,7 @@ export const LexicometricsManagement: FC<LexicometricsManagementProps> = ({ proj
     return (
       <div className="col-12 my-3">
         <div>Computing lexicometrics...</div>
-        <StopProcessButton projectSlug={projectSlug} kind="lexicometrics" />
+        <StopProcessButton projectSlug={projectSlug} kind="compute_lexicometrics" />
       </div>
     );
 

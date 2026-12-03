@@ -118,8 +118,8 @@ const authMiddleware: Middleware = {
 };
 
 // the GENES Fortinet appliance deterministically drops Firefox's empty-body
-// POSTs over HTTP/2 (HEADERS+END_STREAM, no DATA frame); always send a body.
-// JSON null (not {}) so FastAPI treats optional body models as absent
+// POSTs over HTTP/2 (HEADERS+END_STREAM, no DATA frame); always send a body
+// null, not {}: a route with an optional body model would validate {} against it
 const emptyBodyMiddleware: Middleware = {
   onRequest: ({ request }) => {
     if (request.method !== 'GET' && request.method !== 'HEAD' && request.body === null) {
@@ -2951,13 +2951,18 @@ export function useGetCompareSchemes(
   };
 }
 
+// kinds accepted by /stop: a category or a task name
+export type StopProcessKind = NonNullable<
+  NonNullable<paths['/stop']['post']['parameters']['query']>['kind']
+>;
+
 /**
  * Stop all process for a user
  */
 export function useStopProcesses(projectSlug: string | null) {
   const { notify } = useNotifications();
   const stopProcesses = useCallback(
-    async (kind: string = 'all', uniqueId: string | null = null) => {
+    async (kind: StopProcessKind = 'all', uniqueId: string | null = null) => {
       const res = await api.POST('/stop', {
         params: {
           query: {

@@ -136,7 +136,9 @@ uv run celery-worker-cpu
 uv run celery-worker-gpu
 ```
 
-The workers read `api/.env` like the API (see `.env.sample`): `REDIS_URL` (default `redis://localhost:6379`), `ORCHESTRATOR_API_URL` (default `http://localhost:5000`, must match the `-p` port of the API), `WORKER_LOGLEVEL` (default `INFO`), `N_WORKERS_CPU` and `N_WORKERS_GPU`. The callback routes are protected by a shared secret, `TASK_CALLBACK_TOKEN`, generated in `$DATA_PATH/.task_callback_token` when unset.
+The workers read `api/.env` like the API (see `.env.sample`): `REDIS_URL` (default `redis://localhost:6379`), `ORCHESTRATOR_API_URL` (default `http://localhost:5000`, must match the `-p` port of the API), `WORKER_LOGLEVEL` (default `INFO`), `N_WORKERS_CPU`, `N_WORKERS_GPU` and `CALLBACK_RETRY_WINDOW` (seconds a worker retries to deliver a task result to the API, default 3600). The callback routes are protected by a shared secret, `TASK_CALLBACK_TOKEN`, generated in `$DATA_PATH/.task_callback_token` when unset.
+
+Both pools must run with the prefork pool, which is what the two commands above do. Do not start a worker with `--pool=solo`: a solo worker runs the task in its main process and answers no control command until the task ends. The API regularly asks the workers which tasks they hold and cannot tell a silent worker from a dead one, so after a few minutes it would report the task as lost while it is still running, and ignore its result.
 
 #### Check the API
 

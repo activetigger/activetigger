@@ -1,12 +1,14 @@
 import datetime
+from dataclasses import dataclass
 from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Callable, Generic, Literal, TypedDict, TypeVar
 
 from pandas import DataFrame
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field  # for dataframe
 from sklearn.base import BaseEstimator
-from task_manager.auto_callback_task import TaskProgressState
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 
 # Data model to use of the API
 
@@ -14,6 +16,11 @@ from task_manager.auto_callback_task import TaskProgressState
 # Used as a Pydantic constraint
 
 MODEL_NAME_PATTERN = r"^[A-Za-z0-9_\-]{1,64}$"
+
+
+class TaskProgressState(TypedDict):
+    progress: float
+    progress_label: str | None
 
 
 class ChangePasswordModel(BaseModel):
@@ -599,7 +606,7 @@ class BertopicParamsModel(BaseModel):
     embedding_model: str | None = "all-MiniLM-L6-v2"
     embedding_batch_size: int = 32
     filter_text_length: int = 2
-    input_datasets: str = "train"
+    input_datasets: Literal["train", "all_sets", "complete"] = "train"
     existing_feature: str | None = None
 
 
@@ -685,9 +692,54 @@ class ProjectUpdateModel(BaseModel):
     add_n_train: int | None = None
 
 
+ProjectStatus = Literal["up", "down", "creating", "duplicating", "not existing"]
+
 # --------------------
 # CLASS FOR COMPUTING
 # --------------------
+
+TaskInputsGeneric = TypeVar("TaskInputsGeneric", bound=TaskInputs)
+
+
+# ongoing Celery Task representation
+class TaskComputing(BaseModel, Generic[TaskInputsGeneric]):
+    id: str
+    callback_id: str | None = None  # callback task id
+    kind: TaskNames  # from task name in celery
+    user: str  # duplicated from input
+    project_slug: str | None  # duplicated from input
+    inputs: TaskInputsGeneric
+    stopping: bool = False  # stop requested
+    claimed: bool = False  # a callback is processing its result
+    # abortable_celery_task: bool | None = None # can be deduce from name > celery_app registry > class isinstance(Abortable)
+    # temp_files should be registered in the Task class
+
+
+class EventsModel(BaseModel):
+    events: dict[str, dict[str, str | None]]
+
+
+TaskEndedReason = Literal["finished", "stopped", "lost", "error"]
+
+
+@dataclass(frozen=True)
+class TaskEndedEvent:
+    computing_task: TaskComputing
+    reason: TaskEndedReason = "finished"
+    # only meaningful for reason="lost": human-readable diagnosis
+    error_message: str | None = None
+    # only meaningful for reason="finished": worker-reported events
+    events: EventsModel | None = None
+
+
+TaskEndObserver = Callable[[TaskEndedEvent], None]
+
+
+class OrchestratorTasks(BaseModel):
+    # tasks without a project, keyed by id
+    orchestrator_tasks: dict[str, TaskComputing]
+    # projects tasks keyed by project slug and id
+    projects_tasks: dict[str, dict[str, TaskComputing]]
 
 
 class ProcessComputing(BaseModel):
@@ -719,7 +771,7 @@ class LMComputing(ProcessComputing):
 
 class LMComputingOutModel(BaseModel):
     name: str
-    status: str
+    status: Literal["training", "predicting"]
     progress: TaskProgressState | None = None
     loss: dict[str, dict] | None = None
     epochs: float | None = None
@@ -1346,10 +1398,6 @@ class TrainMLResults(BaseModel):
     statistics_cv10: MLStatisticsModel | None = None
 
 
-class EventsModel(BaseModel):
-    events: dict[str, dict[str, str | None]]
-
-
 class EventsDict(TypedDict):
     events: dict[str, dict[str, str | None]]
 
@@ -1419,11 +1467,6 @@ class GeneratedElementsIn(BaseModel):
 
 class ExportGenerationsParams(BaseModel):
     filters: list[str] = []
-
-
-class ProjectCreatingModel(ProcessComputing):
-    project_slug: str
-    kind: Literal["create_project"]
 
 
 class TopicsOutModel(BaseModel):

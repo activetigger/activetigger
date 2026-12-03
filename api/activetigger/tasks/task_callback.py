@@ -4,153 +4,193 @@ from importlib import util
 from pathlib import Path
 from typing import Any
 
-from task_manager.utils import TaskFailureReportForCallback
+from task_manager.task_names import TaskNames
+from task_manager.tasks.callback_tasks import (
+    FailureCallbackPayload,
+    SuccessCallbackPayload,
+    TaskFailureReportForCallback,
+)
 
-from activetigger.datamodels import ProcessComputing
+from activetigger.datamodels import EventsModel, TaskComputing, TaskEndedReason
 from activetigger.orchestrator import get_orchestrator
 from activetigger.project import Project
-from activetigger.tasks.task_manager_client import was_stopped
-
-
-class ProjectNotTrackedError(Exception):
-    """The project of a callback is neither loaded nor being created (deleted, or API restarted)."""
+from activetigger.task_registry import TaskRegistry
 
 
 # TaskCallback is a generic class to specify task callback definitions
+# TODO: we need two different interface one for Project scope and one for Orchestrator scope
 class TaskCallback(ABC):
-    task_name: str
+    task_name: TaskNames
 
     @classmethod
-    def get_project_slug(cls, task_result: Any) -> str:
-        """Where the task result stores the project slug (override if not top-level)."""
-        return str(task_result["project_slug"])
-
-    @staticmethod
-    def get_project_manager(project_slug: str, task_id: str | None = None) -> Project:
+    def get_project_manager(cls, project_slug: str | None) -> Project | None:
         orchestrator = get_orchestrator()
-        if project_slug in orchestrator.projects:
+        if (
+            project_slug
+            and TaskRegistry.task_scope(cls.task_name) == "project"
+            and orchestrator.exists(project_slug)
+        ):
+            # not in memory after an API restart or an eviction
+            orchestrator.start_project(project_slug)
             return orchestrator.projects[project_slug]
-        # a project still being created is not yet in orchestrator.projects
-        if project_slug in orchestrator.project_creation_ongoing:
-            return orchestrator.project_creation_ongoing[project_slug]
-        # the entry outlives the Project object: do not leave it stale
-        if task_id is not None:
-            orchestrator.drop_process(task_id)
-        raise ProjectNotTrackedError(
-            f"Project {project_slug} not listed in orchestrator, we can't finish task"
-        )
+        return None
 
     @classmethod
-    def on_complete(cls, task_id: str, task_result: Any) -> Any:
+    def on_complete(cls, success_payload: SuccessCallbackPayload) -> Any:
         """Callback called by the orchestrator once the task succeeds."""
-        print(f"Completion of {cls.task_name} task {task_id} in orchestrator {task_result}")
+        task_id = success_payload.task_id
+        task_results = success_payload.results
+
+        print(f"Completion of {cls.task_name} task {task_id} in orchestrator {task_results}")
         orchestrator = get_orchestrator()
-        # the reconciliation must not take a task for lost while its result is stored
-        orchestrator.callbacks_in_progress.add(task_id)
+
+        computing_task = orchestrator.task_registry.claim_task(task_id)
+        if computing_task is None:
+            # already ended (stopped, lost) or a repeated delivery
+            print(f"Callback ignored for task {cls.task_name} {task_id}: ended or in progress")
+            return
+
+        reason: TaskEndedReason = "finished"
+        error_message: str | None = None
+        events: EventsModel | None = None
+        # always drop the entry, a raising hook must not leave a stale process
         try:
-            project_slug = cls.get_project_slug(task_result)
-            project_manager = cls.get_project_manager(project_slug, task_id)
-            # copy: clean_process mutates the list
-            for process in list(project_manager.computing):
-                if process.unique_id == task_id:
-                    # always drop the entry, a raising hook must not leave a stale process
-                    try:
-                        cls.on_complete_task_specific(
-                            task_id, task_result, project_manager, process
-                        )
-                    except Exception as ex:
-                        # surface the error to the user instead of a 500 the worker would retry
-                        print(f"Error in {process.kind} callback {task_id}: {ex}")
-                        project_manager.errors.add(f"Error in {process.kind} : {ex}")
-                        # a creation is only cleaned by the orchestrator loop on "error"
-                        if project_slug in orchestrator.project_creation_ongoing:
-                            project_manager.status = "error"
-                    finally:
-                        project_manager.clean_process(process)
+            project_manager = (
+                cls.get_project_manager(computing_task.project_slug)
+                if computing_task.project_slug
+                and TaskRegistry.task_scope(cls.task_name) == "project"
+                else None
+            )
+            cls.on_complete_task_specific(task_id, task_results, project_manager, computing_task)
+            events = (
+                EventsModel(events=task_results["events"]) if "events" in task_results else None
+            )
+
+        except Exception as ex:
+            reason = "error"
+            # surface the error to the user instead of a 500 the worker would retry
+
+            error_message = f"Error in Task callback {cls.task_name} ({task_id}): {ex}"
+            print(error_message)
+
         finally:
-            orchestrator.callbacks_in_progress.discard(task_id)
+            orchestrator.task_registry.on_task_end(
+                task_id, reason, events, error_message=error_message
+            )
 
     @classmethod
     @abstractmethod
     def on_complete_task_specific(
-        cls, task_id: str, task_result: Any, project_manager: Project, process: ProcessComputing
+        cls,
+        task_id: str,
+        task_result: Any,
+        project_manager: Project | None,
+        computing_task: TaskComputing,
     ) -> None:
         """Specific Callback for one task called by the generic on_complete method."""
         raise NotImplementedError
 
     @classmethod
-    def on_failure(cls, task_id: str, task_report: TaskFailureReportForCallback):
+    def on_failure(cls, failure_payload: FailureCallbackPayload):
+        task_id = failure_payload.task_id
+        task_report = failure_payload.report
         print(f"Error on {cls.task_name} task {task_id} in orchestrator {task_report}")
         orchestrator = get_orchestrator()
-        orchestrator.callbacks_in_progress.add(task_id)
+
+        computing_task = orchestrator.task_registry.claim_task(task_id)
+        if computing_task is None:
+            # already ended (stopped, lost) or a repeated delivery
+            print(
+                f"Failure callback ignored for task {cls.task_name} {task_id}: ended or in progress"
+            )
+            return
+
+        # a stopped task is not an error, whatever it raised while stopping
+        stopped = computing_task.stopping or task_report.exception_type == "TaskRevokedError"
+
+        project_manager: Project | None = None
         try:
-            # cast first args as Task Input type
-            task_input = task_report.task_args[0]
-            project_slug = task_input["project_slug"]
-            project_manager = cls.get_project_manager(project_slug, task_id)
-            for e in list(project_manager.computing):
-                if e.unique_id == task_id:
-                    project_manager.clean_process(e)
-            specific_message = cls.on_failure_task_specific(task_id, task_report, project_manager)
-            # a stopped task is not an error (same as the in-process "cancelled" state)
-            if "Process interrupted by user" in task_report.exception or was_stopped(task_id):
-                # except for a creation: the loop only cleans a creating project on "error"
-                if project_slug in get_orchestrator().project_creation_ongoing:
-                    project_manager.errors.add("Project creation stopped by user")
-                    project_manager.status = "error"
+            project_manager = (
+                cls.get_project_manager(computing_task.project_slug)
+                if computing_task.project_slug
+                and TaskRegistry.task_scope(cls.task_name) == "project"
+                else None
+            )
+            # a raising hook must not hide the error from the user
+            try:
+                specific_message = cls.on_failure_task_specific(
+                    task_id, task_report, project_manager, computing_task
+                )
+            except Exception as ex:
+                specific_message = None
+                print(f"Error in failure hook of {cls.task_name} ({task_id}): {ex}")
+
+            # the hook cleaned what the task left behind, nothing to report
+            if stopped:
                 return
-            project_manager.status = "error"
-            if specific_message:
-                project_manager.errors.add(specific_message)
-            # a pool child killed by the kernel: almost always RAM exhaustion
-            if "WorkerLostError" in task_report.exception or "SIGKILL" in task_report.exception:
-                project_manager.errors.add(
-                    (
-                        f"Error for task {cls.task_name} : the worker process was killed, "
-                        "most likely because the machine ran out of memory (RAM). "
-                        "Try a smaller model, a smaller batch size or a shorter max length. "
-                        f"Details: {task_report.exception}"
+
+            if project_manager:
+                project_manager.status = "error"
+                if specific_message:
+                    project_manager.errors.add(specific_message)
+                # a pool child killed by the kernel: almost always RAM exhaustion
+                if "WorkerLostError" in task_report.exception or "SIGKILL" in task_report.exception:
+                    project_manager.errors.add(
+                        (
+                            f"Error for task {cls.task_name} : the worker process was killed, "
+                            "most likely because the machine ran out of memory (RAM). "
+                            "Try a smaller model, a smaller batch size or a shorter max length. "
+                            f"Details: {task_report.exception}"
+                        )
                     )
-                )
-            # worker misconfiguration, not a memory problem
-            elif "Cannot re-initialize CUDA in forked subprocess" in task_report.exception:
-                project_manager.errors.add(
-                    (
-                        f"Error for task {cls.task_name} : CUDA was initialised in the worker "
-                        "parent process, so GPU tasks cannot run in the prefork children. "
-                        "Check the worker logs (TASKMANAGER_TRACE_CUDA_INIT=1 shows the cause) "
-                        "or run the GPU worker with --pool=solo."
+                # worker misconfiguration, not a memory problem
+                elif "Cannot re-initialize CUDA in forked subprocess" in task_report.exception:
+                    project_manager.errors.add(
+                        (
+                            f"Error for task {cls.task_name} : CUDA was initialised in the worker "
+                            "parent process, so GPU tasks cannot run in the prefork children. "
+                            "Check the worker logs (TASKMANAGER_TRACE_CUDA_INIT=1 shows the cause)."
+                        )
                     )
-                )
-            # generic message for GPU errors
-            elif any(
-                s in task_report.exception
-                for s in [
-                    "CUDA",
-                    "CUDACachingAllocator",
-                    "out of memory",
-                    "NVML",
-                    "cuda",
-                ]
-            ):
-                project_manager.errors.add(
-                    (
-                        f"Error for task {cls.task_name} : GPU error — not enough GPU memory available. "
-                        "Try reducing the batch size, the max sequence length, or using a smaller model. "
-                        f"Details: {task_report.exception}"
+                # generic message for GPU errors
+                elif any(
+                    s in task_report.exception
+                    for s in [
+                        "CUDA",
+                        "CUDACachingAllocator",
+                        "out of memory",
+                        "NVML",
+                        "cuda",
+                    ]
+                ):
+                    project_manager.errors.add(
+                        (
+                            f"Error for task {cls.task_name} : GPU error — not enough GPU memory available. "
+                            "Try reducing the batch size, the max sequence length, or using a smaller model. "
+                            f"Details: {task_report.exception}"
+                        )
                     )
-                )
-            elif specific_message is None:
-                project_manager.errors.add(
-                    f"Error for process {cls.task_name} : {task_report.exception}"
-                )
+                elif specific_message is None:
+                    project_manager.errors.add(
+                        f"Error for process {cls.task_name} : {task_report.exception}"
+                    )
         finally:
-            orchestrator.callbacks_in_progress.discard(task_id)
+            if stopped:
+                orchestrator.task_registry.on_task_end(task_id, reason="stopped")
+            else:
+                # the orchestrator alerts the user who launched the task
+                orchestrator.task_registry.on_task_end(
+                    task_id, reason="error", error_message=task_report.exception
+                )
 
     @classmethod
     @abstractmethod
     def on_failure_task_specific(
-        cls, task_id: str, task_report: TaskFailureReportForCallback, project_manager: Project
+        cls,
+        task_id: str,
+        task_report: TaskFailureReportForCallback,
+        project_manager: Project | None,
+        computing_task: TaskComputing,
     ) -> str | None:
         """Specific callback for failure case. If a specific message is return it will replace the generic exception."""
         return None

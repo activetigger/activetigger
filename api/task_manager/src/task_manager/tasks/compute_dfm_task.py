@@ -3,17 +3,17 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import pandas as pd
-from pydantic import BaseModel
+from activetigger.datamodels import TaskComputing
 
-from task_manager.auto_callback_task import AbortableAutoCallbackTask, QueueName
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName
 from task_manager.celery import celery_app
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 from task_manager.tasks.compute_dfm import compute_dfm
 
 
-class ComputeDfmTaskInput(BaseModel):
+class ComputeDfmTaskInputs(TaskInputs[str]):
     feature_name: str
-    username: str
-    project_slug: str
     texts_path: Path
     path_process: Path
     # stored as the feature parameters once registered
@@ -36,10 +36,19 @@ class ComputeDfmTaskResult(TypedDict):
     parameters: dict[str, Any]
 
 
-class ComputeDfmTask(AbortableAutoCallbackTask):
-    name = "compute dfm"
+class ComputeDfmTask(ActiveTiggerTask):
+    # one uninterruptible call: not abortable, a stop kills the worker child
+    name: TaskNames = "compute_dfm"
     # sklearn vectorizer, never uses the GPU
     queue = QueueName.CPU
+
+    @classmethod
+    def clean_temp_files(cls, computing_task: TaskComputing[ComputeDfmTaskInputs]):
+        computing_task.inputs.texts_path.unlink(missing_ok=True)
+        # result of a stopped task, never read by the callback
+        computing_task.inputs.path_process.joinpath(f"dfm_{computing_task.id}.parquet").unlink(
+            missing_ok=True
+        )
 
 
 @celery_app.task(
@@ -49,12 +58,9 @@ class ComputeDfmTask(AbortableAutoCallbackTask):
     base=ComputeDfmTask,
     pydantic=True,
 )
-def compute_dfm_task(self: ComputeDfmTask, inputs: ComputeDfmTaskInput) -> ComputeDfmTaskResult:
+def compute_dfm_task(self: ComputeDfmTask, inputs: ComputeDfmTaskInputs) -> ComputeDfmTaskResult:
     texts = pd.read_pickle(inputs.texts_path)
     try:
-        # one-shot vectoriser: no progress, abort only before starting
-        if self.is_aborted():
-            raise Exception("Process interrupted by user")
         dtm = compute_dfm(
             texts,
             tfidf=inputs.tfidf,
@@ -72,7 +78,7 @@ def compute_dfm_task(self: ComputeDfmTask, inputs: ComputeDfmTaskInput) -> Compu
     dtm.to_parquet(features_path)
     return {
         "project_slug": inputs.project_slug,
-        "username": inputs.username,
+        "username": inputs.user,
         "features_path": str(features_path),
         "parameters": inputs.parameters,
     }

@@ -6,7 +6,7 @@ import shutil
 from collections.abc import Callable
 from logging import Logger
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import datasets
 import numpy as np
@@ -27,8 +27,8 @@ from activetigger.functions import (
 )
 from activetigger.functions_image import filter_readable_images
 from activetigger.monitoring import TaskTimer
+from celery.exceptions import TaskRevokedError
 from PIL import Image, ImageOps
-from pydantic import BaseModel
 from torch.utils.data import Dataset as TorchDataset
 from transformers import (
     AutoImageProcessor,
@@ -41,7 +41,8 @@ from transformers import (
     set_seed,
 )
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
+from task_manager.task_input import TaskInputs
 from task_manager.tasks.train_bert import (
     CustomTrainer,
     compute_class_weights,
@@ -101,7 +102,7 @@ class ImageLoggingCallback(TrainerCallback):
         if self.is_aborted():
             self.logger.info("Abort requested, stopping training.")
             control.should_training_stop = True
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
 
 def _open_image_rgb(path: str) -> Image.Image | None:
@@ -118,12 +119,12 @@ def _open_image_rgb(path: str) -> Image.Image | None:
     return img
 
 
-class TrainImageTaskInput(BaseModel):
+class TrainImageTaskInputs(TaskInputs[str]):
     path: Path
     path_df: Path
-    project_slug: str
     model_name: str
     training_kind: str
+    scheme: str
     scheme_labels: list[str]
     col_text: str  # holds the image path
     col_label: str
@@ -134,6 +135,8 @@ class TrainImageTaskInput(BaseModel):
     class_balance: bool = False
     class_min_freq: int = 1
     fp16: bool = True
+    exclude_labels: list[str]
+    status: Literal["training"] = "training"
 
 
 class TrainImage:
@@ -153,7 +156,7 @@ class TrainImage:
     def __init__(
         self,
         unique_id: str,
-        inputs: TrainImageTaskInput,
+        inputs: TrainImageTaskInputs,
         is_aborted: Callable[[], bool],
         update_progress: UpdateProgressMethod,
     ):
@@ -220,7 +223,7 @@ class TrainImage:
         steps and the GPU slot stays occupied.
         """
         if self.is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     def __check_data(self, col_label: str, col_text: str) -> pd.DataFrame:
         """

@@ -3,7 +3,7 @@ import json
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -21,20 +21,20 @@ from activetigger.functions import (
 from activetigger.monitoring import TaskTimer
 from activetigger.ner_metrics import compute_ner_metrics
 from activetigger.tasks.utils import load_tokenizer
+from celery.exceptions import TaskRevokedError
 from pandas import DataFrame
-from pydantic import BaseModel
 from tqdm import tqdm
 from transformers import (
     AutoModelForTokenClassification,
 )
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
+from task_manager.task_input import TaskInputs
 from task_manager.tasks.train_ner import decode_spans, parse_spans
 
 
-class PredictNerTaskInput(BaseModel):
+class PredictNerTaskInputs(TaskInputs[str]):
     path: Path
-    project_slug: str
     model_name: str
     dataset: str
     col_text: str
@@ -52,6 +52,7 @@ class PredictNerTaskInput(BaseModel):
     path_train: Path | None = None
     path_valid: Path | None = None
     path_test: Path | None = None
+    status: Literal["predicting"] = "predicting"
 
 
 # Return type must be a dict, a BaseModel would not be serialized by Celery
@@ -77,7 +78,7 @@ class PredictNer:
     def __init__(
         self,
         unique_id: str,
-        inputs: PredictNerTaskInput,
+        inputs: PredictNerTaskInputs,
         is_aborted: Callable[[], bool],
         update_progress: UpdateProgressMethod,
     ):
@@ -172,7 +173,7 @@ class PredictNer:
 
     def __check_aborted(self):
         if self.is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     def __compute_statistics(
         self, pred: DataFrame, id2label: dict[int, str]

@@ -1,34 +1,10 @@
 import os
 
-from billiard.exceptions import WorkerLostError
 from celery import Celery
-from celery.signals import task_failure
 
-from task_manager.auto_callback_task import AutoCallbackTask
-from task_manager.config import redis_url
-from task_manager.utils import TaskFailureReportForCallback, task_failure_callback
+from task_manager.config import redis_url, visibility_timeout
 
 celery_app = Celery("activetigger", broker=redis_url, backend=redis_url)
-
-
-# A pool child killed by the kernel (OOM, SIGKILL) never runs Task.on_failure:
-# the failure is only seen by the main process through this signal. Report it
-# to the orchestrator or the process would stay displayed as running forever.
-@task_failure.connect
-def report_lost_worker(sender=None, task_id=None, exception=None, args=None, kwargs=None, **_):
-    if (
-        task_id is None
-        or not isinstance(exception, WorkerLostError)
-        or not isinstance(sender, AutoCallbackTask)
-    ):
-        return
-    report = TaskFailureReportForCallback(
-        exception=str(exception),
-        task_name=sender.name,
-        task_args=args,
-        task_kwargs=kwargs,
-    )
-    task_failure_callback(task_id, report)
 
 
 # Task discovery: automatically discover tasks in the "tasks" folder
@@ -43,7 +19,15 @@ celery_app.autodiscover_tasks(tasks_files)
 # Optional configuration, see the application user guide.
 celery_app.conf.update(
     task_default_queue="CPU",
-    result_expires=3600,
+    result_expires=24 * 3600,
+    # STARTED state: lets the API tell a queued task from a running one
+    task_track_started=True,
+    # records also carry name, kwargs and worker: the API rebuilds its registry from them
+    result_extended=True,
+    # a task reserved longer than this is redelivered and would run twice
+    broker_transport_options={"visibility_timeout": visibility_timeout},
+    # reserve one task per process, the rest stay in the queue
+    worker_prefetch_multiplier=1,
 )
 
 if __name__ == "__main__":

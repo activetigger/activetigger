@@ -1,25 +1,25 @@
 import json
 import shutil
-from datetime import datetime, timezone
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 from fastapi.responses import FileResponse
 from slugify import slugify
 from task_manager.tasks.compute_bertopic_task import (
+    ComputeBertopicTask,
     ComputeBertopicTaskInput,
-    compute_bertopic,
 )
 
 from activetigger.config import config
 from activetigger.datamodels import (
-    BertopicComputing,
     BERTopicDescriptionModel,
     BertopicOutModelParameters,
     BertopicParamsModel,
     BertopicProjectionData,
     BertopicProjectionNode,
     BertopicProjectStateModel,
+    TaskComputing,
     TopicsOutModel,
     TrainingState,
 )
@@ -27,12 +27,7 @@ from activetigger.db.languagemodels import ModelsService
 from activetigger.db.manager import DatabaseManager
 from activetigger.errors import NotFoundError
 from activetigger.features import Features
-from activetigger.monitoring import Monitoring
-from activetigger.tasks.task_manager_client import (
-    enqueue_celery_task,
-    get_celery_task_progress,
-    new_task_id,
-)
+from activetigger.task_registry import TaskRegistry
 
 
 class Bertopic:
@@ -51,13 +46,13 @@ class Bertopic:
         self,
         project_slug: str,
         path: Path,
-        computing: list,
+        task_registry: TaskRegistry,
         features: Features,
         db_manager: DatabaseManager,
     ) -> None:
         self.project_slug = project_slug
-        self.monitoring = Monitoring(db_manager, project_slug)
-        self.computing = computing
+
+        self.task_registry = task_registry
         self.path: Path = path.joinpath("bertopic")
         self.path.mkdir(parents=True, exist_ok=True)
         if not self.path.joinpath("runs").exists():
@@ -70,7 +65,7 @@ class Bertopic:
         with open(folder_path / "params.json", "r") as file:
             return json.load(file)
 
-    def compute(
+    def start_compute_task(
         self,
         path_data: Path,
         col_id: str | None,
@@ -101,6 +96,7 @@ class Bertopic:
         self._materialize_feature_embeddings(parameters)
 
         inputs = ComputeBertopicTaskInput(
+            user=user,
             path_bertopic=self.path,
             path_data=path_data,
             project_slug=self.project_slug,
@@ -111,48 +107,26 @@ class Bertopic:
             force_compute_embeddings=False,
             random_seed=config.random_seed,
         )
-        unique_id, abortable = new_task_id(compute_bertopic)
-        # registered before the send: a fast task calls back at once
-        self.monitoring.register_process(
-            process_name=unique_id, kind="fit_bertopic", parameters={}, user_name=user
-        )
-        enqueue_celery_task(
-            compute_bertopic,
-            inputs,
-            self.computing,
-            BertopicComputing(
-                user=user,
-                unique_id=unique_id,
-                abortable_celery_task=abortable,
-                name=name,
-                path_data=path_data,
-                col_id=col_id,
-                col_text=col_text,
-                parameters=parameters,
-                time=datetime.now(timezone.utc),
-                kind="bertopic",
-                force_compute_embeddings=False,
-            ),
-        )
-        return unique_id
 
-    def add(self, element: BertopicComputing) -> None:
+        return self.task_registry.start_task(ComputeBertopicTask.name, inputs)
+
+    def add(self, computing_task: TaskComputing[ComputeBertopicTaskInput]) -> None:
         """
         Register a computed BERTopic in the database (called once the
         task has completed). The params.json written by the task holds
         the full run description (parameters, columns, paths, timestamp)
         and becomes the row's parameters.
         """
-        model_path = self.path.joinpath("runs").joinpath(element.name)
+        model_path = self.path.joinpath("runs").joinpath(computing_task.inputs.name)
         try:
             params = self.get_params(model_path)
         except (OSError, json.JSONDecodeError):
-            params = {"bertopic_params": element.parameters.model_dump()}
+            params = {"bertopic_params": computing_task.inputs.parameters.model_dump()}
         self.models_service.add_model(
             kind="bertopic",
             project=self.project_slug,
-            name=element.name,
-            user=element.user,
+            name=computing_task.inputs.name,
+            user=computing_task.user,
             status="trained",
             scheme=None,
             params=params,
@@ -166,13 +140,17 @@ class Bertopic:
         return {
             e.user: TrainingState(
                 {
-                    "name": e.name,
+                    "name": e.inputs.name,
                     "status": "training",
-                    "progress": get_celery_task_progress(e.unique_id),
+                    "progress": self.task_registry.task_progress(e.id),
                 }
             )
-            for e in self.computing
-            if e.kind == "bertopic"
+            for e in cast(
+                list[TaskComputing[ComputeBertopicTaskInput]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["compute_bertopic"]
+                ),
+            )
         }
 
     def available(self) -> dict[str, BERTopicDescriptionModel]:
@@ -190,7 +168,15 @@ class Bertopic:
         (neither registered in the database nor currently computing).
         """
         slug = slugify(name)
-        computing_names = [e.name for e in self.computing if e.kind == "bertopic"]
+        computing_names = [
+            e.inputs.name
+            for e in cast(
+                list[TaskComputing[ComputeBertopicTaskInput]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["compute_bertopic"]
+                ),
+            )
+        ]
         return slug not in computing_names and not self.models_service.model_exists(
             self.project_slug, slug
         )
@@ -272,11 +258,11 @@ class Bertopic:
         # Always overwrite to avoid stale data if the feature was recomputed.
         df.to_parquet(target)
 
-    def current_user_processes(self, user: str) -> list:
+    def current_user_processes(self, user: str) -> list[TaskComputing]:
         """
         Get current user processes
         """
-        return [e for e in self.computing if e.user == user]
+        return [e for e in self.task_registry.project_computing_tasks(self.project_slug, user=user)]
 
     def delete(self, name: str) -> None:
         """

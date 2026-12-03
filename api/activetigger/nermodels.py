@@ -10,33 +10,27 @@ from typing import Any, Tuple, cast
 import pandas as pd
 from fastapi.responses import FileResponse
 from pandas import DataFrame
-from task_manager.tasks.predict_ner_task import PredictNerTaskInput, predict_ner
-from task_manager.tasks.train_ner_task import TrainNerTaskInput, train_ner
+from task_manager.tasks.predict_ner_task import PredictNerTask, PredictNerTaskInputs
+from task_manager.tasks.train_ner_task import TrainNerTask, TrainNerTaskInputs
 
 import activetigger.functions as functions
 from activetigger.config import config
 from activetigger.datamodels import (
-    LMComputing,
     LMComputingOutModel,
-    LMParametersDbModel,
     LMParametersModel,
     LMStatusModel,
     ModelInformationsModel,
     ModelScoresModel,
     NerModelsProjectStateModel,
     StaticFileModel,
+    TaskComputing,
     TextDatasetModel,
 )
 from activetigger.db.languagemodels import ModelsService
 from activetigger.db.manager import DatabaseManager
 from activetigger.errors import AlreadyExistsError, NotFoundError
 from activetigger.functions import get_model_metrics
-from activetigger.monitoring import Monitoring
-from activetigger.tasks.task_manager_client import (
-    enqueue_celery_task,
-    get_celery_task_progress,
-    new_task_id,
-)
+from activetigger.task_registry import TaskRegistry
 
 
 class NerModels:
@@ -52,7 +46,7 @@ class NerModels:
 
     project_slug: str
     path: Path
-    computing: list
+    task_registry: TaskRegistry
     models_service: ModelsService
     db_manager: DatabaseManager
     base_models: list[dict[str, Any]]
@@ -63,14 +57,14 @@ class NerModels:
         self,
         project_slug: str,
         path: Path,
-        computing: list,
+        task_registry: TaskRegistry,
         db_manager: DatabaseManager,
         list_models: str | None = None,
     ) -> None:
         self.params_default = LMParametersModel()
         self.project_slug = project_slug
-        self.monitoring = Monitoring(db_manager, project_slug)
-        self.computing = computing
+
+        self.task_registry = task_registry
         self.models_service = db_manager.language_models_service
         self.path = Path(path).joinpath("ner")
         self.cache_predictions = {}
@@ -124,22 +118,19 @@ class NerModels:
     def training(self) -> dict[str, LMComputingOutModel]:
         return {
             e.user: LMComputingOutModel(
-                name=e.model_name,
-                status=e.status,
-                progress=get_celery_task_progress(e.unique_id),
-                loss=self.get_loss(e.model_name),
-                epochs=e.params["epochs"] if e.params else None,
+                name=e.inputs.model_name,
+                status=e.inputs.status,
+                progress=self.task_registry.task_progress(e.id),
+                loss=self.get_loss(e.inputs.model_name),
+                epochs=e.inputs.params.epochs if isinstance(e.inputs, TrainNerTaskInputs) else None,
             )
-            for e in self.computing
-            if e.kind in ["ner", "train_ner", "predict_ner"]
+            for e in cast(
+                list[TaskComputing[TrainNerTaskInputs | PredictNerTaskInputs]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["train_ner", "predict_ner"]
+                ),
+            )
         }
-
-    def current_user_processes(self, user: str) -> list[LMComputing]:
-        return [
-            e
-            for e in self.computing
-            if e.user == user and e.kind in ["ner", "train_ner", "predict_ner"]
-        ]
 
     def estimate_memory_use(self, model: str, kind: str = "train") -> int:
         if kind == "train":
@@ -148,7 +139,7 @@ class NerModels:
             return 3
         return 0
 
-    def start_training_process(
+    def start_training_task(
         self,
         name: str,
         project: str,
@@ -175,13 +166,13 @@ class NerModels:
             if self.estimate_memory_use(name, kind="train") > mem.available_memory:
                 raise Exception("Not enough GPU memory available. Wait or reduce batch.")
 
-        current_date = datetime.now(timezone.utc)
         # write df on disk on a temporary file read by the worker
         path_df = self.path.joinpath("train_ner_" + uuid.uuid4().hex + ".parquet")
         df.to_parquet(path_df)
 
         # queue celery task
-        inputs = TrainNerTaskInput(
+        inputs = TrainNerTaskInputs(
+            user=user,
             path=self.path,
             path_df=path_df,
             project_slug=project,
@@ -193,34 +184,11 @@ class NerModels:
             params=params,
             test_size=test_size,
             max_length=max_length,
+            scheme=scheme,
         )
-        (unique_id, abortable) = new_task_id(train_ner)
+
         del df
-        params_db = LMParametersDbModel(**params.model_dump(), exclude_labels=[])
-        # registered before the send: a fast task calls back at once
-        self.monitoring.register_process(
-            process_name=unique_id, kind="train_ner", parameters={}, user_name=user
-        )
-        enqueue_celery_task(
-            train_ner,
-            inputs,
-            self.computing,
-            LMComputing(
-                user=user,
-                model_name=name,
-                unique_id=unique_id,
-                time=current_date,
-                kind="train_ner",
-                training_kind="ner",
-                status="training",
-                scheme=scheme,
-                dataset=None,
-                params=params_db.model_dump(),
-                abortable_celery_task=abortable,
-                temp_files=[path_df],
-            ),
-        )
-        return unique_id
+        return self.task_registry.start_task(TrainNerTask.name, inputs)
 
     def start_predicting_process(
         self,
@@ -255,7 +223,8 @@ class NerModels:
             df.to_parquet(path_df)
 
         # queue celery task
-        inputs = PredictNerTaskInput(
+        inputs = PredictNerTaskInputs(
+            user=user,
             path=self.path.joinpath(name),
             path_df=path_df,
             project_slug=project_slug,
@@ -275,30 +244,11 @@ class NerModels:
             path_valid=path_valid,
             path_test=path_test,
         )
-        (unique_id, abortable) = new_task_id(predict_ner)
+        # do we need :
+        # status=status,
+        # training_kind="ner",
         del df
-        # registered before the send: a fast task calls back at once
-        self.monitoring.register_process(
-            process_name=unique_id, kind="predict_ner", parameters={}, user_name=user
-        )
-        enqueue_celery_task(
-            predict_ner,
-            inputs,
-            self.computing,
-            LMComputing(
-                user=user,
-                model_name=name,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="predict_ner",
-                training_kind="ner",
-                dataset=dataset,
-                status=status,
-                abortable_celery_task=abortable,
-                temp_files=[path_df] if path_df else [],
-            ),
-        )
-        return unique_id
+        return self.task_registry.start_task(PredictNerTask.name, inputs)
 
     def delete(self, name: str) -> None:
         if not name:
@@ -339,36 +289,37 @@ class NerModels:
         if (static / f"{former_name}.tar.gz").exists():
             os.rename(static / f"{former_name}.tar.gz", static / f"{new_name}.tar.gz")
 
-    def add(self, element: LMComputing) -> None:
-        if element.status == "training":
-            self.models_service.add_model(
-                kind="ner",
-                name=element.model_name,
-                user=element.user,
-                project=self.project_slug,
-                scheme=element.scheme or "default",
-                params=element.params or {},
-                path=str(self.path.joinpath(element.model_name)),
-                status="trained",
-            )
+    def add_prediction(self, computing_task: TaskComputing[PredictNerTaskInputs]):
+        if computing_task.inputs.dataset == "annotable":
             self.models_service.set_model_params(
-                self.project_slug, element.model_name, "compressed", True
+                self.project_slug, computing_task.inputs.model_name, "predicted", True
             )
-            print("NER model trained")
-        if element.status == "predicting":
-            if element.dataset == "annotable":
-                self.models_service.set_model_params(
-                    self.project_slug, element.model_name, "predicted", True
-                )
-            if element.dataset == "all":
-                self.models_service.set_model_params(
-                    self.project_slug, element.model_name, "predicted_all", True
-                )
-            if element.dataset == "external":
-                self.models_service.set_model_params(
-                    self.project_slug, element.model_name, "predicted_external", True
-                )
-            print("NER prediction finished")
+        if computing_task.inputs.dataset == "all":
+            self.models_service.set_model_params(
+                self.project_slug, computing_task.inputs.model_name, "predicted_all", True
+            )
+        if computing_task.inputs.dataset == "external":
+            self.models_service.set_model_params(
+                self.project_slug, computing_task.inputs.model_name, "predicted_external", True
+            )
+        print("NER prediction finished")
+
+    def add_train(self, computing_task: TaskComputing[TrainNerTaskInputs]) -> None:
+        params_db = {**computing_task.inputs.params.model_dump(), "exclude_labels": []}
+        self.models_service.add_model(
+            kind="ner",
+            name=computing_task.inputs.model_name,
+            user=computing_task.inputs.user,
+            project=self.project_slug,
+            scheme=computing_task.inputs.scheme or "default",
+            params=params_db,
+            path=str(self.path.joinpath(computing_task.inputs.model_name)),
+            status="trained",
+        )
+        self.models_service.set_model_params(
+            self.project_slug, computing_task.inputs.model_name, "compressed", True
+        )
+        print("NER model trained")
 
     def export_prediction(
         self,

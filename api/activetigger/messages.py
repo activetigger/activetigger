@@ -1,6 +1,7 @@
 import smtplib
 import ssl
 from email.message import EmailMessage
+from typing import Literal
 
 from activetigger.config import config
 from activetigger.datamodels import MessagesOutModel
@@ -123,7 +124,7 @@ class Messages:
 
     def get_messages(
         self,
-        kind: str,
+        kind: Literal["system", "project", "user"],
         from_user: str | None = None,
         for_user: str | None = None,
         for_project: str | None = None,
@@ -144,7 +145,11 @@ class Messages:
         raise InvalidInputError(f"Unknown message kind: {kind}")
 
     def add_message(
-        self, user_name: str, kind: str, content: str, property: dict | None = None
+        self,
+        user_name: str,
+        kind: Literal["system", "project", "user"],
+        content: str,
+        property: dict | None = None,
     ) -> None:
         """
         Add a message
@@ -152,6 +157,17 @@ class Messages:
         self.db_manager.messages_service.add_message(
             user_name=user_name, kind=kind, property=property, content=content
         )
+
+    def add_alert(self, user_name: str, content: str) -> None:
+        """
+        Private alert in a user's inbox; never raises
+        """
+        try:
+            self.db_manager.messages_service.add_message(
+                user_name="system", kind="alert", content=content, for_user=user_name
+            )
+        except Exception as e:
+            print(f"Could not add alert for {user_name}: {e}")
 
     def add_messages_bulk(
         self,

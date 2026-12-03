@@ -1,14 +1,14 @@
 from pathlib import Path
 from typing import Any, TypedDict
 
-from pydantic import BaseModel
-
-from task_manager.auto_callback_task import AbortableAutoCallbackTask, QueueName
+from task_manager.active_tigger_task import ActiveTiggerTask, QueueName, TaskScope
 from task_manager.celery import celery_app
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 from task_manager.tasks.duplicate_project import duplicate_project_files
 
 
-class DuplicateProjectTaskInput(BaseModel):
+class DuplicateProjectTaskInputs(TaskInputs[str]):
     # everything the callback needs to clone the DB rows, so it survives an API restart
     source_slug: str
     target_slug: str
@@ -31,9 +31,11 @@ class DuplicateProjectTaskResult(TypedDict):
     target_params: dict[str, Any]
 
 
-class DuplicateProjectTask(AbortableAutoCallbackTask):
-    name = "duplicate project"
+class DuplicateProjectTask(ActiveTiggerTask):
+    # one uninterruptible call: not abortable, a stop kills the worker child
+    name: TaskNames = "duplicate_project"
     queue = QueueName.CPU
+    scope: TaskScope = "orchestrator"
 
 
 @celery_app.task(
@@ -44,11 +46,8 @@ class DuplicateProjectTask(AbortableAutoCallbackTask):
     pydantic=True,
 )
 def duplicate_project_task(
-    self: DuplicateProjectTask, inputs: DuplicateProjectTaskInput
+    self: DuplicateProjectTask, inputs: DuplicateProjectTaskInputs
 ) -> DuplicateProjectTaskResult:
-    # a copy cannot be interrupted midway, only skipped before it starts
-    if self.is_aborted():
-        raise Exception("Process interrupted by user")
     duplicate_project_files(
         inputs.source_dir,
         inputs.target_dir,

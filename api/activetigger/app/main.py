@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from importlib.abc import Traversable
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     Depends,
@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
+from task_manager.task_names import TaskNames, features_tasks
 
 from activetigger import __version__
 from activetigger.app.dependencies import (
@@ -289,7 +290,10 @@ def stop_process(
     current_user: Annotated[UserInDBModel, Depends(verified_user)],
     unique_id: str | None = None,
     project_slug: str | None = None,
-    kind: str | None = None,
+    # TODO type with TaskNames + category?
+    kind: Literal["all", "bert", "ner", "quick", "quickmodel", "image", "feature"]
+    | TaskNames
+    | None = None,
 ) -> None:
     """
     Stop processes either by unique_id or by kind for a user
@@ -302,13 +306,38 @@ def stop_process(
         orchestrator = get_orchestrator()
         if unique_id is not None:
             test_rights(ServerAction.MANAGE_SERVER, current_user.username)
-            orchestrator.stop_process_by_process_id(unique_id, current_user.username)
-        if project_slug is not None:
+            orchestrator.task_registry.stop_task_by_id(unique_id)
+        elif project_slug is None:
+            raise HTTPException(
+                status_code=400, detail="A project_slug is required to stop tasks by kind"
+            )
+        else:
             # rights already checked
-            orchestrator.stop_user_processes(current_user.username, project_slug, kind)
+            # define the processes to kill
+            task_names: list[TaskNames] | None = None
+
+            match kind:
+                case "all" | None:
+                    task_names = None
+                case "feature":
+                    task_names = features_tasks
+                case "bert":
+                    task_names = ["train_bert", "predict_bert"]
+                case "ner":
+                    task_names = ["train_ner", "predict_ner"]
+                case "image":
+                    task_names = ["train_image", "predict_image"]
+                case "quick" | "quickmodel":
+                    task_names = ["predict_with_features", "train_ml", "predict_ml"]
+                case _:
+                    task_names = [kind]
+
+            orchestrator.task_registry.stop_user_tasks(
+                current_user.username, project_slug, task_names
+            )
         orchestrator.log_action(
             current_user.username,
-            f"STOP PROCESS: {kind if kind is not None else unique_id}",
+            f"STOP PROCESS: {unique_id if unique_id is not None else kind}",
             "general",
         )
     except (HTTPException, APIError, OverflowError):

@@ -4,10 +4,11 @@ from typing import Any
 
 import pandas as pd
 import regex
+from celery.exceptions import TaskRevokedError
 from pandas import DataFrame, Series
 from pydantic import BaseModel
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
 from task_manager.tasks.compute_bert_embeddings import encode_bert_embeddings
 from task_manager.tasks.compute_clip_imagexp import encode_clip
 from task_manager.tasks.compute_dfm import compute_dfm
@@ -54,7 +55,7 @@ def compute_features_from_specs(
 
     def check_aborted() -> None:
         if is_aborted is not None and is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     frames: list[DataFrame] = []
 

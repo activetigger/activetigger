@@ -29,6 +29,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ${PROJECT_PATH}/docker/api/entrypoint.sh:/entrypoint.sh
       - ${PROJECT_PATH}/api:/api
@@ -71,6 +73,12 @@ services:
       - VITE_API_URL=${API_URL}
   redis:
     image: redis:${REDIS_VERSION}
+    restart: ${RESTART_POLICY}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
 volumes:
   venv_data:
   uv_cache:

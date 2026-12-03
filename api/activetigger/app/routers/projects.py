@@ -28,7 +28,6 @@ from activetigger.datamodels import (
     LexicometricsModel,
     ProjectAuthsModel,
     ProjectBaseModel,
-    ProjectCreatingModel,
     ProjectDescriptionModel,
     ProjectStateModel,
     ProjectUpdateModel,
@@ -39,7 +38,6 @@ from activetigger.errors import APIError
 from activetigger.functions import slugify
 from activetigger.orchestrator import get_orchestrator
 from activetigger.project import Project
-from activetigger.tasks.task_manager_client import get_celery_task_progress
 from activetigger.uploads import get_upload_staging
 
 router = APIRouter(tags=["projects"])
@@ -114,12 +112,14 @@ def compute_lexicometrics(
     """
     test_rights(ProjectAction.ADD, current_user.username, project.project_slug)
     try:
-        project.lexicometrics.compute(
+        project.lexicometrics.start_compute_task(
             project_slug=project.name,
             username=current_user.username,
             language=project.params.language,
         )
-        get_orchestrator().log_action(
+        orchestrator = get_orchestrator()
+
+        orchestrator.log_action(
             current_user.username, "COMPUTE LEXICOMETRICS", project.project_slug
         )
         return WaitingModel(detail="Lexicometrics are computing")
@@ -169,25 +169,20 @@ def new_project(
         raise HTTPException(status_code=400, detail="No upload_id provided for the data file")
 
     # add a delay if projects are already being created
-    if len(orchestrator.project_creation_ongoing) >= 3:
+    if len(orchestrator.task_registry.project_creation_ongoing_computing_tasks()) >= 3:
         time.sleep(random.randint(1, 4))
 
+    # /files/copy/project claimed the name for a creation without upload
+    name_claimed = project.upload_id is None
     try:
-        # place the staged data file in the new project folder; strict mkdir
-        # doubles as a guard against two concurrent creations of the same name
+        # place the staged data file in the new project folder; the claim
+        # guards against two concurrent creations of the same name
         if project.upload_id is not None:
             allowed = (
                 _ALLOWED_IMAGE_EXTENSIONS if project.kind == "image" else _ALLOWED_DATA_EXTENSIONS
             )
-            project_slug = orchestrator.check_project_name(project.project_name)
-            project_path = orchestrator.path.joinpath(project_slug)
-            try:
-                project_path.mkdir(parents=True)
-            except FileExistsError:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Project already exists, please choose another name",
-                )
+            project_path = orchestrator.claim_project_dir(project.project_name)
+            name_claimed = True
             try:
                 target = get_upload_staging().move_to(
                     current_user.username, project.upload_id, project_path, allowed
@@ -210,6 +205,10 @@ def new_project(
     except Exception as e:
         orchestrator.clean_unfinished_project(project_name=project.project_name)
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        # the creation task holds the name from here, or nothing does
+        if name_claimed:
+            orchestrator.release_project_name(project.project_name)
 
 
 @router.post(
@@ -231,8 +230,10 @@ def update_project(
     """
     test_rights(ProjectAction.UPDATE, current_user.username, project.project_slug)
     try:
-        project.start_update_project(update, current_user.username)
-        get_orchestrator().log_action(
+        orchestrator = get_orchestrator()
+        project.start_update_project_task(update, current_user.username)
+
+        orchestrator.log_action(
             current_user.username,
             f"INFO UPDATE PROJECT: {project.project_slug}",
             project.project_slug,
@@ -308,30 +309,21 @@ def get_project_status(
     try:
         orchestrator = get_orchestrator()
         slug = slugify(project_name)
-        # if project is being duplicated (filesystem copy still running, or
-        # done but DB clone not yet finalized by the update loop)
-        if slug in orchestrator.project_duplication_ongoing:
-            return "duplicating"
-        # if project is in creation
-        if slug in orchestrator.project_creation_ongoing:
-            # Try to read creation progress for image projects
-            project = orchestrator.project_creation_ongoing[slug]
-            creation_tasks = [t for t in project.computing if isinstance(t, ProjectCreatingModel)]
-            if len(creation_tasks) > 0:
-                # normally we should only have one
-                creation_task = creation_tasks[0]
-                creation_progress = get_celery_task_progress(creation_task.unique_id)
-                if creation_progress:
-                    return f"creating:{creation_progress['progress']}"
-                return "creating"
-        # if creation failed, return the error (consumed once)
+        project_status = orchestrator.check_project_status(slug)
+
+        if project_status in ["duplicating", "creating"]:
+            return project_status
+
+        # if creation failed, return the error (consumed once); a failed
+        # creation is cleaned up, so this comes before "not existing"
         if slug in orchestrator.creation_errors:
             error_msg = orchestrator.creation_errors.pop(slug)
             return f"error: {error_msg}"
-        elif orchestrator.exists(project_name):
-            return "existing"
-        else:
-            return "not existing"
+        if project_status == "not existing":
+            return project_status
+        # we could return up or down here
+        return "existing"
+
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:
@@ -350,7 +342,8 @@ def delete_evalset(
     test_rights(ProjectAction.UPDATE, current_user.username, project.project_slug)
     try:
         project.drop_evalset(dataset=dataset)
-        get_orchestrator().log_action(
+        orchestrator = get_orchestrator()
+        orchestrator.log_action(
             current_user.username, f"DELETE EVALSET {dataset}", project.project_slug
         )
     except (HTTPException, APIError, OverflowError):
@@ -396,11 +389,20 @@ def add_testdata(
         evalset.labels_filename = labels_target.name
 
     try:
-        id = project.add_evalset(dataset, evalset, current_user.username, project.project_slug)
-        get_orchestrator().log_action(
+        task_id = project.start_add_evalset_task(
+            dataset, evalset, current_user.username, project.project_slug
+        )
+        orchestrator = get_orchestrator()
+
+        orchestrator.log_action(
             current_user.username, f"ADD EVALSET {dataset}", project.project_slug
         )
-        return id
+        # copied from project.get_add_evalset_task but I don't understand such a conditional return
+        if current_user.username == "root":
+            return task_id
+        else:
+            return None
+
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:

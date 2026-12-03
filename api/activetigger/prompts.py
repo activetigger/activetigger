@@ -26,27 +26,22 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 from task_manager.tasks.compute_prompt_embedding_task import (
-    ComputePromptEmbeddingTaskInput,
-    compute_prompt_embedding,
+    ComputePromptEmbeddingTask,
+    ComputePromptEmbeddingTaskInputs,
 )
 from task_manager.tasks.compute_similarity_with_features_task import (
-    ComputeSimilarityWithFeaturesTaskInput,
-    compute_similarity_with_features,
+    ComputeSimilarityWithFeaturesTask,
+    ComputeSimilarityWithFeaturesTaskInputs,
 )
 
 from activetigger.datamodels import (
-    PromptComputing,
     PromptOutModel,
-    PromptSimilarityComputing,
     PromptsProjectStateModel,
+    TaskComputing,
 )
 from activetigger.errors import InvalidInputError, NotFoundError
 from activetigger.features import Features
-from activetigger.tasks.task_manager_client import (
-    enqueue_celery_task,
-    get_celery_task_progress,
-    new_task_id,
-)
+from activetigger.task_registry import TaskRegistry
 
 # Feature kinds whose vectors live in a space we can encode a text query into.
 BINDABLE_FEATURE_KINDS = {"multimodal-embeddings", "sentence-embeddings"}
@@ -69,13 +64,13 @@ class Prompts:
         self,
         project_slug: str,
         path_dir: Path,
-        computing: list,
+        task_registry: TaskRegistry,
         features: Features,
     ) -> None:
         self.project_slug = project_slug
         self.path_dir = path_dir
         self.path_file = path_dir.joinpath(PROMPTS_FILE)
-        self.computing = computing
+        self.task_registry = task_registry
         self.features = features
         # Cache of sorted rankings keyed by (prompt_id, dataset). Each entry
         # is a pd.Series indexed by element_id with cosine similarity values,
@@ -128,7 +123,7 @@ class Prompts:
 
     # ---------- public API ----------
 
-    def add(self, text: str, feature_name: str, user: str) -> str:
+    def compute_task(self, text: str, feature_name: str, user: str) -> str:
         """
         Enqueue the encoding of a new prompt on the GPU worker. Returns the
         task unique_id. The parquet row is appended by `receive_result`
@@ -140,45 +135,32 @@ class Prompts:
         model_name, kind = self._resolve_feature(feature_name)
         prompt_id = str(uuid.uuid4())
 
-        (unique_id, abortable) = new_task_id(compute_prompt_embedding)
-        task_inputs = ComputePromptEmbeddingTaskInput(
+        task_inputs = ComputePromptEmbeddingTaskInputs(
+            user=user,
             project_slug=self.project_slug,
             prompt_id=prompt_id,
             text=text,
             model_name=model_name,
             kind=kind,
             path_process=self.path_dir,
+            feature_name=feature_name,
+            hf_name=model_name,
         )
+        return self.task_registry.start_task(ComputePromptEmbeddingTask.name, task_inputs)
 
-        enqueue_celery_task(
-            compute_prompt_embedding,
-            task_inputs,
-            self.computing,
-            PromptComputing(
-                user=user,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="prompt",
-                prompt_id=prompt_id,
-                text=text,
-                feature_name=feature_name,
-                hf_name=model_name,
-                abortable_celery_task=abortable,
-            ),
-        )
-        return unique_id
-
-    def receive_result(self, computing: PromptComputing, vec: np.ndarray) -> None:
+    def receive_result(
+        self, computing: TaskComputing[ComputePromptEmbeddingTaskInputs], vec: np.ndarray
+    ) -> None:
         """Persist a completed prompt to prompts.parquet."""
         with self._lock:
             # The feature might have been deleted while the task was queued.
-            if not self.features.exists(computing.feature_name):
+            if not self.features.exists(computing.inputs.feature_name):
                 return
 
             vec = np.asarray(vec).reshape(-1)
             row: dict[str, Any] = {
-                "text": computing.text,
-                "feature_name": computing.feature_name,
+                "text": computing.inputs.text,
+                "feature_name": computing.inputs.feature_name,
                 "user": computing.user,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
@@ -186,7 +168,9 @@ class Prompts:
                 row[f"dim_{i}"] = float(v)
 
             df = self._read()
-            new_row = pd.DataFrame([row], index=pd.Index([computing.prompt_id], name="prompt_id"))
+            new_row = pd.DataFrame(
+                [row], index=pd.Index([computing.inputs.prompt_id], name="prompt_id")
+            )
 
             # Align columns: existing rows may have fewer/more dim_* columns if
             # the feature changed. Union columns, fill missing with NaN.
@@ -349,7 +333,9 @@ class Prompts:
             return series
         return self.features.concat_split_column("text", dataset=dataset)
 
-    def compute_similarity(self, prompt_id: str, dataset: str, username: str) -> str | None:
+    def get_compute_similarity_task(
+        self, prompt_id: str, dataset: str, username: str
+    ) -> str | None:
         """
         Compute the cosine similarity between a prompt and every element
         of the requested dataset, persisted as a parquet exportable from
@@ -376,12 +362,13 @@ class Prompts:
             return None
 
         # only one similarity computation per prompt at a time
-        for e in self.computing:
-            if (
-                getattr(e, "kind", None) == "prompt_similarity"
-                and getattr(e, "prompt_id", None) == prompt_id
-            ):
-                raise ValueError("A similarity computation is already running for this prompt")
+        similarity_computing: list[TaskComputing[ComputeSimilarityWithFeaturesTaskInputs]] = list(
+            self.task_registry.project_computing_tasks(
+                self.project_slug, kinds=["compute_similarity_with_features"]
+            )
+        )
+        if any(sc.inputs.prompt_id == prompt_id for sc in similarity_computing):
+            raise ValueError("A similarity computation is already running for this prompt")
 
         # resolve everything that can fail before pickling the data for the worker
         prompt_row = self._read().loc[prompt_id]
@@ -391,8 +378,9 @@ class Prompts:
         # TODO: create a group of task for each spec in specs
 
         # add a chord to the group to handle results
-        (unique_id, abortable) = new_task_id(compute_similarity_with_features)
-        task_inputs = ComputeSimilarityWithFeaturesTaskInput(
+
+        task_inputs = ComputeSimilarityWithFeaturesTaskInputs(
+            user=username,
             project_slug=self.project_slug,
             prompt_id=prompt_id,
             dataset=dataset,
@@ -404,26 +392,11 @@ class Prompts:
             prompt_vector=[float(x) for x in np.asarray(prompt_vec).reshape(-1)],
             path_output=self._similarity_dir(prompt_id),
             file_name=f"similarity_{dataset}.parquet",
+            text=str(prompt_row["text"]),
+            feature_name=feature_name,
         )
 
-        enqueue_celery_task(
-            compute_similarity_with_features,
-            task_inputs,
-            self.computing,
-            PromptSimilarityComputing(
-                user=username,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="prompt_similarity",
-                abortable_celery_task=abortable,
-                temp_files=[data_path],
-                prompt_id=prompt_id,
-                text=str(prompt_row["text"]),
-                feature_name=feature_name,
-                dataset=dataset,
-            ),
-        )
-        return unique_id
+        return self.task_registry.start_task(ComputeSimilarityWithFeaturesTask.name, task_inputs)
 
     def export_similarity(
         self, prompt_id: str, dataset: str, format: str, col_id: str | None
@@ -477,30 +450,31 @@ class Prompts:
 
     def current_similarity_computing(self) -> dict[str, dict[str, str | None]]:
         out: dict[str, dict[str, str | None]] = {}
-        for e in self.computing:
-            if e.kind != "prompt_similarity":
-                continue
-            progress = get_celery_task_progress(e.unique_id)
-            out[e.prompt_id] = {
-                "prompt_id": e.prompt_id,
-                "text": e.text,
-                "feature_name": e.feature_name,
-                "dataset": e.dataset,
+        for e in self.task_registry.project_computing_tasks(
+            self.project_slug, kinds=["compute_similarity_with_features"]
+        ):
+            e = cast(TaskComputing[ComputeSimilarityWithFeaturesTaskInputs], e)
+            progress = self.task_registry.task_progress(e.id)
+            out[e.inputs.prompt_id] = {
+                "prompt_id": e.inputs.prompt_id,
+                "text": e.inputs.text,
+                "feature_name": e.inputs.feature_name,
+                "dataset": e.inputs.dataset,
                 "progress": str(progress["progress"]) if progress is not None else None,
             }
         return out
 
     def current_computing(self) -> dict[str, dict[str, str | None]]:
         out: dict[str, dict[str, str | None]] = {}
-        for e in self.computing:
-            if e.kind != "prompt":
-                continue
-            e = cast(PromptComputing, e)
-            progress = get_celery_task_progress(e.unique_id)
-            out[e.prompt_id] = {
-                "prompt_id": e.prompt_id,
-                "text": e.text,
-                "feature_name": e.feature_name,
+        for e in self.task_registry.project_computing_tasks(
+            self.project_slug, kinds=["compute_prompt_embedding"]
+        ):
+            e = cast(TaskComputing[ComputePromptEmbeddingTaskInputs], e)
+            progress = self.task_registry.task_progress(e.id)
+            out[e.inputs.prompt_id] = {
+                "prompt_id": e.inputs.prompt_id,
+                "text": e.inputs.text,
+                "feature_name": e.inputs.feature_name,
                 "progress": str(progress["progress"]) if progress else None,
             }
         return out
@@ -511,6 +485,7 @@ class Prompts:
         except Exception:
             available = {}
         bindable = [name for name, feat in available.items() if feat.kind in BINDABLE_FEATURE_KINDS]
+
         return PromptsProjectStateModel(
             available=self.list(),
             bindable_features=bindable,

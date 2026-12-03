@@ -571,7 +571,7 @@ export const isEmbeddingLikeFeature = (name: string): boolean =>
 // prefer a sentence-embedding (BERT predictions bias quality estimates upward),
 // fall back to a BERT prediction, then to the last fasttext-like feature.
 export const pickDefaultQuickModelFeature = (features: string[]): string | undefined => {
-  const embedding = features.find((f) => /sentence-embeddings|embeddings/i.test(f));
+  const embedding = features.find((f) => /sentence-embeddings|embeddings|SBERT/i.test(f));
   if (embedding) return embedding;
   const bert = features.find((f) => /predict/i.test(f));
   if (bert) return bert;

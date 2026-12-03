@@ -18,13 +18,15 @@ from activetigger.functions_image import (
     filter_readable_images,
     generate_thumbnail,
 )
-from celery import Task
 
-# from celery.utils.log import get_task_logger
-from pydantic import BaseModel
-
-from task_manager.auto_callback_task import AutoCallbackTask, QueueName, UpdateProgressMethod
+from task_manager.active_tigger_task import (
+    ActiveTiggerTask,
+    QueueName,
+    TaskScope,
+)
 from task_manager.celery import celery_app
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 
 # TODO: is that necessary? we don't use csv lib in this code
 csv.field_size_limit(sys.maxsize)
@@ -40,10 +42,8 @@ class CreateProjectTaskResult(TypedDict):
 
 
 # input can be a BaseModel if pydantic is enabled in the Task decorator
-class CreateProjectTaskInput(BaseModel):
+class CreateProjectTaskInputs(TaskInputs[str]):
     image_project: bool
-    username: str
-    project_slug: str
     params: ProjectBaseModel
     data_all: str
     train_file: str
@@ -54,11 +54,12 @@ class CreateProjectTaskInput(BaseModel):
 
 
 # Task definition using the auto callback generic parent task class
-class CreateProjectTask(AutoCallbackTask):
-    name = "create project"
+class CreateProjectTask(ActiveTiggerTask):
+    name: TaskNames = "create_project"
     queue = QueueName.CPU
+    scope: TaskScope = "orchestrator"
 
-    def create_project(self: Task, props: CreateProjectTaskInput) -> CreateProjectTaskResult:
+    def create_project(self, props: CreateProjectTaskInputs) -> CreateProjectTaskResult:
         """
         Create the project with the given name and file
         Define an internal and external index
@@ -66,7 +67,7 @@ class CreateProjectTask(AutoCallbackTask):
         """
         # TODO us task logger
         # logger = get_task_logger(CreateProjectTask.name)
-        print(f"Start project creation {props.project_slug} for {props.username}")
+        print(f"Start project creation {props.project_slug} for {props.user}")
         # check if the directory already exists + file (should with the data)
         if props.params.dir is None or not props.params.dir.exists():
             print("The directory does not exist and should", props.params.dir)
@@ -348,7 +349,7 @@ class CreateProjectTask(AutoCallbackTask):
                 print(f"Warning: could not delete uploaded file: {e}")
 
         result = CreateProjectTaskResult(
-            username=props.username,
+            username=props.user,
             project=project_to_create.model_dump(mode="json"),
             import_trainset_path=str(import_trainset_path) if import_trainset_path else None,
             import_testset_path=str(import_testset_path) if import_testset_path else None,
@@ -357,9 +358,7 @@ class CreateProjectTask(AutoCallbackTask):
         return result
 
     # TODO: refacto those two sibblings method by factoring code between image/normal project
-    def create_image_project(
-        self: Task, props: CreateProjectTaskInput, update_progress: UpdateProgressMethod
-    ) -> CreateProjectTaskResult:
+    def create_image_project(self, props: CreateProjectTaskInputs) -> CreateProjectTaskResult:
         """
         Experimental task for creating an "image" project.
         Accepts a .zip upload containing png/jpg files and an optional metadata
@@ -367,7 +366,7 @@ class CreateProjectTask(AutoCallbackTask):
         Lives next to CreateProject to be easy to grep and eventually remove.
         """
 
-        print(f"Start queue image project {props.project_slug} for {props.username}")
+        print(f"Start queue image project {props.project_slug} for {props.user}")
 
         if props.params.dir is None or not props.params.dir.exists():
             raise Exception("The directory does not exist and should")
@@ -430,7 +429,7 @@ class CreateProjectTask(AutoCallbackTask):
 
                 # Write progress
                 progress_pct = round((idx / total_images) * 100, 1)
-                update_progress(progress_pct)
+                self.update_progress(progress_pct)
 
             metadata_df = None
             if metadata_infos:
@@ -572,7 +571,7 @@ class CreateProjectTask(AutoCallbackTask):
             print(f"Warning: could not delete uploaded zip: {e}")
 
         result = CreateProjectTaskResult(
-            username=props.username,
+            username=props.user,
             project=project_to_create.model_dump(mode="json"),
             import_trainset_path=None,
             import_testset_path=None,
@@ -589,10 +588,8 @@ class CreateProjectTask(AutoCallbackTask):
     base=CreateProjectTask,
     pydantic=True,
 )
-def create_project_task(self, props: CreateProjectTaskInput):
-    if props.image_project:
-        return CreateProjectTask.create_image_project(
-            self=self, props=props, update_progress=self.update_progress
-        )
+def create_project_task(self, inputs: CreateProjectTaskInputs):
+    if inputs.image_project:
+        return CreateProjectTask.create_image_project(self=self, props=inputs)
     else:
-        return CreateProjectTask.create_project(self=self, props=props)
+        return CreateProjectTask.create_project(self=self, props=inputs)

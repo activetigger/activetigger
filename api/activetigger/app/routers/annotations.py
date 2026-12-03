@@ -114,14 +114,15 @@ def compute_projection(
         raise HTTPException(status_code=400, detail="No features available")
     try:
         features = project.features.get(projection.features, dataset=["train"])
-        project.projections.compute(
+        project.projections.get_compute_task(
             project_slug=project.name,
             username=current_user.username,
             projection=projection,
             features=features,
             normalize_features=projection.normalize_features,
         )
-        get_orchestrator().log_action(
+        orchestrator = get_orchestrator()
+        orchestrator.log_action(
             current_user.username,
             f"COMPUTE PROJECTION: {projection.name} ({projection.method})",
             project.project_slug,

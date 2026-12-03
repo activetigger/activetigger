@@ -2,10 +2,11 @@ from pathlib import Path
 from typing import Literal, TypedDict
 
 import pandas as pd
-from pydantic import BaseModel
 
-from task_manager.auto_callback_task import AbortableAutoCallbackTask, QueueName
+from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName
 from task_manager.celery import celery_app
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 from task_manager.tasks.compute_bert_embeddings import encode_bert_embeddings
 
 
@@ -27,10 +28,8 @@ class ComputeBertEmbeddingsTaskResult(TypedDict):
     parameters: ComputeBertEmbeddingsTaskParameters
 
 
-class ComputeBertEmbeddingsTaskInput(BaseModel):
+class ComputeBertEmbeddingsTaskInputs(TaskInputs[str]):
     feature_name: str
-    username: str
-    project_slug: str
     texts_path: Path
     path_process: Path
     model_name: str
@@ -41,8 +40,8 @@ class ComputeBertEmbeddingsTaskInput(BaseModel):
     min_gpu: int = 6
 
 
-class ComputeBertEmbeddingsTask(AbortableAutoCallbackTask):
-    name = "compute bert embeddings"
+class ComputeBertEmbeddingsTask(AbortableActiveTiggerTask):
+    name: TaskNames = "compute_bert_embeddings"
     # GPU task unless CPU_only mode
     queue = QueueName.GPU
 
@@ -55,36 +54,36 @@ class ComputeBertEmbeddingsTask(AbortableAutoCallbackTask):
     pydantic=True,
 )
 def compute_bert_embeddings(
-    self: ComputeBertEmbeddingsTask, props: ComputeBertEmbeddingsTaskInput
+    self: ComputeBertEmbeddingsTask, inputs: ComputeBertEmbeddingsTaskInputs
 ) -> ComputeBertEmbeddingsTaskResult:
     try:
-        texts = pd.read_pickle(props.texts_path)
+        texts = pd.read_pickle(inputs.texts_path)
         emb = encode_bert_embeddings(
             texts,
-            model_path=props.model_dir.joinpath(props.model_name),
+            model_path=inputs.model_dir.joinpath(inputs.model_name),
             update_progress=self.update_progress,
-            pooling=props.pooling,
-            batch_size=props.batch_size,
-            max_tokens=props.max_tokens,
-            min_gpu=props.min_gpu,
+            pooling=inputs.pooling,
+            batch_size=inputs.batch_size,
+            max_tokens=inputs.max_tokens,
+            min_gpu=inputs.min_gpu,
             is_aborted=self.is_aborted,
         )
     finally:
-        props.texts_path.unlink(missing_ok=True)
+        inputs.texts_path.unlink(missing_ok=True)
     # one file per task: several bert-embeddings features can run concurrently
-    embeddings_path = props.path_process.joinpath(f"bert_{self.request.id}.parquet")
+    embeddings_path = inputs.path_process.joinpath(f"bert_{self.request.id}.parquet")
     emb.to_parquet(embeddings_path)
     return {
-        "project_slug": props.project_slug,
-        "username": props.username,
+        "project_slug": inputs.project_slug,
+        "username": inputs.user,
         "embeddings_path": str(embeddings_path),
         "parameters": {
-            "model": props.model_name,
-            "pooling": props.pooling,
-            "name": props.feature_name,
+            "model": inputs.model_name,
+            "pooling": inputs.pooling,
+            "name": inputs.feature_name,
             "kind": "bert-embeddings",
-            "username": props.username,
-            "max_length_tokens": props.max_tokens,
-            "batch_size": props.batch_size,
+            "username": inputs.user,
+            "max_length_tokens": inputs.max_tokens,
+            "batch_size": inputs.batch_size,
         },
     }

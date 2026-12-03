@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Callable
 from logging import Logger
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import datasets
 import numpy as np
@@ -32,7 +32,7 @@ from activetigger.tasks.utils import (
     load_tokenizer,
     retrieve_model_max_length,
 )
-from pydantic import BaseModel
+from celery.exceptions import TaskRevokedError
 from torch import nn
 from torch.utils.data import Dataset as TorchDataset
 from transformers import (
@@ -45,7 +45,8 @@ from transformers import (
     set_seed,
 )
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
+from task_manager.task_input import TaskInputs
 
 pd.set_option("future.no_silent_downcasting", True)
 
@@ -96,7 +97,7 @@ class CustomLoggingCallback(TrainerCallback):
         if self.is_aborted():
             self.logger.info("Stop requested, stopping training.")
             control.should_training_stop = True
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
 
 # Function for the weighted loss computation
@@ -154,13 +155,13 @@ class CustomTrainer(Trainer):
         return (loss, outputs) if return_outputs else loss
 
 
-class TrainBertTaskInput(BaseModel):
+class TrainBertTaskInputs(TaskInputs[str]):
     path: Path
     path_df: Path
-    project_slug: str
     model_name: str
     # df: DataFrame | datasets.Dataset
     training_kind: str
+    scheme: str
     scheme_labels: list[str]
     use_dichotomization: bool
     col_text: str
@@ -174,6 +175,8 @@ class TrainBertTaskInput(BaseModel):
     auto_max_length: bool = False
     class_balance: bool = False
     class_min_freq: int = 1
+    exclude_labels: list[str]
+    status: Literal["training"] = "training"
 
 
 class TrainBert:
@@ -202,7 +205,7 @@ class TrainBert:
     def __init__(
         self,
         unique_id: str,
-        inputs: TrainBertTaskInput,
+        inputs: TrainBertTaskInputs,
         is_aborted: Callable[[], bool],
         update_progress: UpdateProgressMethod,
     ):
@@ -215,7 +218,7 @@ class TrainBert:
                 f"TrainBERT only works for multiclass and "
                 f"multilabel but you set training_kind = {inputs.training_kind}"
             )
-        self.training_kind = inputs.training_kind
+        self.training_kind: Literal["multiclass", "multilabel"] = inputs.training_kind
         if len(inputs.scheme_labels) != len(set(inputs.scheme_labels)):
             raise ValueError(
                 f"Labels in your scheme are not unique.\nLabels provided : {inputs.scheme_labels}"
@@ -710,8 +713,7 @@ class TrainBert:
 
             df_train_results["predicted_label-matrix"] = y_prob_pred.tolist()
             df_train_results["predicted_label"] = [
-                "|".join(matrix_to_label(row, id2label))
-                for row in labels_predicted  # ty: ignore[possibly-unresolved-reference]
+                "|".join(matrix_to_label(row, id2label)) for row in labels_predicted
             ]
 
             if self.training_kind == "multiclass":
@@ -724,7 +726,7 @@ class TrainBert:
             elif self.training_kind == "multilabel":
                 metrics_train = get_metrics_multilabel(
                     Y_true=train_label_ids,
-                    Y_pred=labels_predicted,  # ty: ignore[possibly-unresolved-reference]
+                    Y_pred=labels_predicted,
                     texts=df_train_results["text"],
                     id2label=id2label,
                 )
@@ -804,8 +806,8 @@ class TrainBert:
                 bert_model=bert_model,
                 tokenizer=tokenizer,
                 params_to_save=params_to_save,
-                metrics_train=metrics_train,  # ty: ignore[possibly-unresolved-reference]
-                metrics_test=metrics_test,  # ty: ignore[possibly-unresolved-reference]
+                metrics_train=metrics_train,
+                metrics_test=metrics_test,
             )
             task_timer.stop("save_files")
 

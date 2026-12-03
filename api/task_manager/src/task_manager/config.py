@@ -10,10 +10,6 @@ load_dotenv()
 redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379")
 worker_loglevel = os.environ.get("WORKER_LOGLEVEL", "INFO")
 
-# redis key flagging a task stopped by the user; must outlive the longest queue wait
-STOP_KEY_PREFIX = "activetigger:stop:"
-stop_signal_ttl = int(os.environ.get("STOP_SIGNAL_TTL", 24 * 3600))
-
 
 def _concurrency(key: str, default: int) -> int:
     """Pool size from the env; at least 1 (celery reads 0 as "one per core")"""
@@ -26,6 +22,10 @@ def _concurrency(key: str, default: int) -> int:
 cpu_worker_concurrency = _concurrency("N_WORKERS_CPU", 5)
 gpu_worker_concurrency = _concurrency("N_WORKERS_GPU", 1)
 
+# seconds before redis redelivers a task a worker holds without having started it;
+# must exceed the longest wait behind running tasks (default 7 days)
+visibility_timeout = max(3600, int(os.environ.get("CELERY_VISIBILITY_TIMEOUT", 7 * 24 * 3600)))
+
 # orchestrator API reached by task callbacks; the default matches a local
 # `python -m activetigger` (port 5000), docker sets ORCHESTRATOR_API_URL=http://api:4000
 api_url = os.environ.get(
@@ -33,6 +33,9 @@ api_url = os.environ.get(
 )
 api_task_success_route = f"{api_url}/tasks/done"
 api_task_failure_route = f"{api_url}/tasks/failed"
+
+# seconds a worker keeps retrying to deliver a task result to the API (covers an API restart)
+callback_retry_window = max(60, int(os.environ.get("CALLBACK_RETRY_WINDOW", 3600)))
 
 # header carrying the shared secret that authenticates workers on the callback routes
 TASK_TOKEN_HEADER = "X-Task-Token"

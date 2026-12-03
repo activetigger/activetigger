@@ -5,7 +5,7 @@ import multiprocessing
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -21,9 +21,9 @@ from activetigger.functions import (
     logits_to_probs,
     release_device_memory,
 )
+from celery.exceptions import TaskRevokedError
 from pandas import DataFrame
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pydantic import BaseModel
 from scipy.stats import entropy
 from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
@@ -32,7 +32,8 @@ from transformers import (
     AutoModelForImageClassification,  # ty: ignore[possibly-missing-import]
 )
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
+from task_manager.task_input import TaskInputs
 
 # Cap PIL's maximum decoded pixel count to ~64 megapixels. Without this a
 # small attacker-supplied JPEG can decompress to several GB and OOM the
@@ -111,7 +112,7 @@ class _ImagePredictDataset(Dataset[torch.Tensor]):
         return out["pixel_values"].squeeze(0)
 
 
-class PredictImageTaskInput(BaseModel):
+class PredictImageTaskInputs(TaskInputs[str]):
     path: Path
     project_slug: str
     model_name: str
@@ -132,6 +133,7 @@ class PredictImageTaskInput(BaseModel):
     path_valid: Path | None = None
     path_test: Path | None = None
     basemodel: str | None = None
+    status: Literal["predicting"] = "predicting"
 
 
 # Return type must be a dict, a BaseModel would not be serialized by Celery
@@ -154,7 +156,7 @@ class PredictImage:
     def __init__(
         self,
         unique_id: str,
-        inputs: PredictImageTaskInput,
+        inputs: PredictImageTaskInputs,
         is_aborted: Callable[[], bool],
         update_progress: UpdateProgressMethod,
     ):
@@ -266,7 +268,7 @@ class PredictImage:
 
     def __check_aborted(self):
         if self.is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     def __transform_to_dataframe(
         self, prob_predictions: np.ndarray, id2label: dict[int, str]
@@ -390,8 +392,8 @@ class PredictImage:
             # with num_workers=0 — the GPU sat idle between batches. Only
             # spin up workers when there are enough batches to amortize
             # their start-up cost. A celery prefork child is daemonic and
-            # cannot spawn sub-processes at all (the GPU pool is solo, so
-            # it can): fall back to in-process loading there.
+            # cannot spawn sub-processes at all: fall back to in-process
+            # loading there.
             num_workers = min(4, n_batches) if n_batches >= 4 else 0
             if multiprocessing.current_process().daemon:
                 num_workers = 0

@@ -3,7 +3,7 @@ import json
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -26,20 +26,20 @@ from activetigger.functions import (
 )
 from activetigger.monitoring import TaskTimer
 from activetigger.tasks.utils import load_tokenizer
+from celery.exceptions import TaskRevokedError
 from pandas import DataFrame
-from pydantic import BaseModel
 from scipy.stats import entropy
 from tqdm import tqdm
 from transformers import (
     AutoModelForSequenceClassification,
 )
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
+from task_manager.task_input import TaskInputs
 
 
-class PredictBertTaskInput(BaseModel):
+class PredictBertTaskInputs(TaskInputs[str]):
     path: Path
-    project_slug: str
     model_name: str
     dataset: str
     col_text: str
@@ -58,6 +58,7 @@ class PredictBertTaskInput(BaseModel):
     path_train: Path | None = None
     path_valid: Path | None = None
     path_test: Path | None = None
+    status: Literal["predicting"] = "predicting"
 
 
 # Return type must be a dict, a BaseModel would not be serialized by Celery
@@ -78,7 +79,7 @@ class PredictBertMultiClass:
     def __init__(
         self,
         unique_id: str,
-        inputs: PredictBertTaskInput,
+        inputs: PredictBertTaskInputs,
         is_aborted: Callable[[], bool],
         update_progress: UpdateProgressMethod,
     ):
@@ -226,7 +227,7 @@ class PredictBertMultiClass:
         Raise exception if the user requested cancellation
         """
         if self.is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     def __transform_to_dataframe(
         self, prob_predictions: np.ndarray, id2label: dict[int, str]

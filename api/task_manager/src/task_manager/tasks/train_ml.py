@@ -23,7 +23,7 @@ from activetigger.datamodels import (
 )
 from activetigger.functions import get_metrics_multiclass
 from activetigger.monitoring import TaskTimer
-from pydantic import BaseModel
+from celery.exceptions import TaskRevokedError
 from scipy.stats import entropy
 from sklearn.base import BaseEstimator
 from sklearn.ensemble import RandomForestClassifier
@@ -35,9 +35,10 @@ from sklearn.model_selection import (
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.neighbors import KNeighborsClassifier
 
+from task_manager.task_input import TaskInputs
 
-class TrainMLMultiClassInput(BaseModel):
-    project_slug: str
+
+class TrainMLMultiClassInputs(TaskInputs[str]):
     path: Path
     path_df: Path
     col_Y: str
@@ -57,6 +58,7 @@ class TrainMLMultiClassInput(BaseModel):
     test_size: float = 0.2
     retrain: bool = False
     random_seed: int = 42
+    dataset: str = "train"
 
 
 # models for which balance_classes is not supported
@@ -132,7 +134,7 @@ class TrainMLMultiClass:
     kind = "train_ml"
 
     def __init__(
-        self, unique_id: str, inputs: TrainMLMultiClassInput, is_aborted: Callable[[], bool]
+        self, unique_id: str, inputs: TrainMLMultiClassInputs, is_aborted: Callable[[], bool]
     ):
         self.unique_id = unique_id
         self.random_seed = inputs.random_seed
@@ -311,7 +313,7 @@ class TrainMLMultiClass:
     def _check_cancelled(self) -> None:
         """Raise if the user requested cancellation."""
         if self.is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     def run(self) -> EventsDict:
         """

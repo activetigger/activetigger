@@ -14,8 +14,9 @@ const MessageBubble: FC<{
   time?: string;
   createdBy: string;
   forProject?: string | null;
+  isAlert?: boolean;
   onDelete: (id: number) => void;
-}> = ({ id, content, time, createdBy, forProject, onDelete }) => {
+}> = ({ id, content, time, createdBy, forProject, isAlert, onDelete }) => {
   const html = useMemo(() => {
     marked.setOptions({ breaks: true });
     return marked.parse(content) as string;
@@ -26,7 +27,11 @@ const MessageBubble: FC<{
       style={{
         background: '#f8f9fa',
         border: '1px solid #e9ecef',
-        borderLeft: forProject ? '4px solid #6f9bd1' : '4px solid #ff9a3c',
+        borderLeft: isAlert
+          ? '4px solid #dc3545'
+          : forProject
+            ? '4px solid #6f9bd1'
+            : '4px solid #ff9a3c',
         borderRadius: '0.5rem',
         padding: '0.75rem 1rem',
         marginBottom: '0.75rem',
@@ -224,6 +229,7 @@ export const MessagesPage: FC = () => {
                   time={m.time}
                   createdBy={m.created_by}
                   forProject={m.for_project}
+                  isAlert={m.kind === 'alert'}
                   onDelete={onDelete}
                 />
               ))}

@@ -15,9 +15,10 @@ from typing import Any
 
 import numpy as np
 from activetigger.functions import get_device, release_device_memory
+from celery.exceptions import TaskRevokedError
 from pandas import DataFrame, Series
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
 
 
 def encode_multimodal(
@@ -67,7 +68,7 @@ def encode_multimodal(
 
         for i, start in enumerate(range(0, n, batch_size), 1):
             if is_aborted is not None and is_aborted():
-                raise Exception("Process interrupted by user")
+                raise TaskRevokedError()
 
             batch_ids = ids[start : start + batch_size]
             batch_paths = files[start : start + batch_size]

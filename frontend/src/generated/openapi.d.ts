@@ -9402,7 +9402,38 @@ export interface operations {
       query?: {
         unique_id?: string | null;
         project_slug?: string | null;
-        kind?: string | null;
+        kind?:
+          | ('all' | 'bert' | 'ner' | 'quick' | 'quickmodel' | 'image' | 'feature')
+          | (
+              | 'train_bert'
+              | 'predict_bert'
+              | 'train_image'
+              | 'predict_image'
+              | 'generation'
+              | 'predict_with_features'
+              | 'train_ner'
+              | 'predict_ner'
+              | 'extend_features'
+              | 'compute_bert_embeddings'
+              | 'compute_bertopic'
+              | 'add_evalset'
+              | 'compute_clip_imagexp'
+              | 'compute_dfm'
+              | 'compute_fasttext'
+              | 'compute_lexicometrics'
+              | 'compute_multimodal'
+              | 'compute_projection'
+              | 'compute_prompt_embedding'
+              | 'compute_sbert'
+              | 'compute_similarity_with_features'
+              | 'create_project'
+              | 'duplicate_project'
+              | 'predict_ml'
+              | 'prepare_dataset'
+              | 'train_ml'
+              | 'update_datasets'
+            )
+          | null;
       };
       header?: never;
       path?: never;

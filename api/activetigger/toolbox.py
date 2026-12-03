@@ -8,14 +8,10 @@ from pathlib import Path
 
 import docx
 import pandas as pd
-from celery.result import AsyncResult
-from celery.states import FAILURE, PENDING, REVOKED
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
-from task_manager.auto_callback_task import QueueName
-from task_manager.celery import celery_app
-from task_manager.stop_signal import stop_requested
-from task_manager.tasks.prepare_dataset_task import PrepareDatasetTaskInput, prepare_dataset_task
+from task_manager.active_tigger_task import QueueName
+from task_manager.tasks.prepare_dataset_task import PrepareDatasetTask, PrepareDatasetTaskInputs
 
 from activetigger.config import config
 from activetigger.datamodels import (
@@ -23,14 +19,10 @@ from activetigger.datamodels import (
     PrepareSplitModel,
     PrepareStatusModel,
     PrepareTaskModel,
+    TaskEndedEvent,
 )
 from activetigger.functions import safe_upload_path, slugify
-from activetigger.tasks.task_manager_client import (
-    celery_tasks_in_flight,
-    enqueue_celery_task,
-    get_celery_task_progress,
-    stop_celery_task,
-)
+from activetigger.task_registry import TaskRegistry
 
 
 class Toolbox:
@@ -44,12 +36,28 @@ class Toolbox:
     MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
     SESSION_MAX_AGE_SECONDS = 24 * 3600
     PREVIEW_ROWS = 5
-    # file in the session directory holding the id of its split task; its
-    # modification time is when the task was launched
+    # file in the session directory holding the id of its split task
     TASK_FILE = "task"
-    # a task still PENDING with no progress after this delay was lost (redis
-    # flushed, state expired, worker killed before it started)
-    LOST_TASK_GRACE_SECONDS = 300
+    # file holding why the split task of that id ended without a result
+    ERROR_PREFIX = "error_"
+
+    task_registry: TaskRegistry
+
+    def __init__(self, task_registry: TaskRegistry):
+        self.task_registry = task_registry
+        task_registry.subscribe_task_end(self._on_task_ended)
+
+    def _on_task_ended(self, event: TaskEndedEvent) -> None:
+        """
+        Keep why a split ended without a result: celery forgets an ended task
+        """
+        ct = event.computing_task
+        if ct.kind != PrepareDatasetTask.name or event.reason == "finished":
+            return
+        error = event.error_message or "Task failed"
+        if event.reason == "stopped" or "interrupted by user" in error:
+            error = "Task cancelled"
+        ct.inputs.path_session.joinpath(f"{self.ERROR_PREFIX}{ct.id}").write_text(error)
 
     def _user_dir(self, username: str) -> Path:
         return Path(config.data_path).joinpath("prepare", slugify(username))
@@ -227,21 +235,23 @@ class Toolbox:
         # a previous split of this session must not write its result under the new one
         previous = self._session_task_id(session_dir)
         if previous:
-            stop_celery_task(previous, abortable=True)
+            self.task_registry.stop_task_by_id(previous)
+
         # remove results of a previous run
         session_dir.joinpath("result.parquet").unlink(missing_ok=True)
 
         try:
-            (task_id, _) = enqueue_celery_task(
-                prepare_dataset_task,
-                PrepareDatasetTaskInput(
-                    username=username,
+            task_id = self.task_registry.start_task(
+                PrepareDatasetTask.name,
+                PrepareDatasetTaskInputs(
+                    user=username,
                     session_id=params.session_id,
                     path_session=session_dir,
                     params=params,
                 ),
                 queue=QueueName.GPU if params.method == "wtpsplit" else None,
             )
+
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
         # remember the task so status/stop can check it belongs to this session
@@ -259,12 +269,15 @@ class Toolbox:
         )
         if not owned:
             raise HTTPException(status_code=404, detail="Task not found")
-        stop_celery_task(task_id, abortable=True)
+        self.task_registry.stop_task_by_id(task_id)
 
     def status(self, username: str, session_id: str, task_id: str) -> PrepareStatusModel:
         """
         Status of a split task; when done, add the number of rows and a preview
         """
+
+        # TODO: use task_registry :
+
         session_dir = self._session_dir(username, session_id)
         path_result = session_dir.joinpath("result.parquet")
 
@@ -275,31 +288,14 @@ class Toolbox:
             df = pd.read_parquet(path_result)
             return PrepareStatusModel(status="done", n_rows=len(df), preview=self._preview(df))
 
-        result = AsyncResult(task_id, app=celery_app)
-        state = result.state
-        # the stop key outlives the celery state (startup purge, expired result)
-        if state in (REVOKED, "ABORTED") or stop_requested(task_id):
-            return PrepareStatusModel(status="failed", error="Task cancelled")
-        if state == FAILURE:
-            error = str(result.result) if result.result is not None else "Task failed"
-            if "interrupted by user" in error:
-                error = "Task cancelled"
-            return PrepareStatusModel(status="failed", error=error)
+        error_file = session_dir.joinpath(f"{self.ERROR_PREFIX}{task_id}")
+        if error_file.exists():
+            return PrepareStatusModel(status="failed", error=error_file.read_text())
+        if self.task_registry.get_computing_task(task_id) is None:
+            return PrepareStatusModel(status="failed", error="Task lost, please relaunch the split")
 
         # queued or running: the worker reports progress once it starts
-        progress_report = get_celery_task_progress(task_id)
-        if progress_report is None and state == PENDING:
-            # celery forgets tasks (result_expires, redis restart). After the grace
-            # period, ask the broker and the workers: a task still queued behind a
-            # long GPU job is pending, one nobody holds is gone
-            launched = session_dir.joinpath(self.TASK_FILE).stat().st_mtime
-            if time.time() - launched > self.LOST_TASK_GRACE_SECONDS:
-                in_flight = celery_tasks_in_flight()
-                if in_flight is not None and task_id not in in_flight:
-                    return PrepareStatusModel(
-                        status="failed",
-                        error="Task lost (no worker reported it), please relaunch the split",
-                    )
+        progress_report = self.task_registry.task_progress(task_id)
         status = "running" if progress_report is not None else "pending"
         return PrepareStatusModel(
             status=status, progress=progress_report["progress"] if progress_report else None

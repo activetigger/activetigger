@@ -1,14 +1,18 @@
 from pathlib import Path
+from typing import cast
 
 from fastapi.encoders import jsonable_encoder
 
 # use task specification to ensure name and return are in sync with task_manager
 from task_manager.tasks.update_datasets_task import (
     UpdateDatasetsTask,
+    UpdateDatasetsTaskInputs,
     UpdateDatasetsTaskResult,
 )
 
 from activetigger.config import config
+from activetigger.datamodels import TaskComputing
+from activetigger.project import Project
 
 # ensure the callback definition is what we expect by using the TaskCallback abstraction
 from activetigger.tasks.task_callback import TaskCallback
@@ -22,11 +26,17 @@ class UpdateDatasetsCallback(TaskCallback):
     # params and reload the data, all in one place so they never disagree
     @classmethod
     def on_complete_task_specific(
-        cls, task_id: str, task_result: UpdateDatasetsTaskResult, project_manager, process
+        cls,
+        task_id: str,
+        task_result: UpdateDatasetsTaskResult,
+        project_manager: Project | None,
+        computing_task: TaskComputing[UpdateDatasetsTaskInputs],
     ):
+        # project scope task always receive a populated project_manager
+        project_manager = cast(Project, project_manager)
         params = project_manager.params
         changed = task_result["train_path"] is not None
-        if changed:
+        if changed and params.dir:
             Path(task_result["train_path"]).replace(params.dir.joinpath(config.train_file))
             params.cols_context = task_result["cols_context"]
             params.cols_text = task_result["cols_text"]
@@ -47,5 +57,5 @@ class UpdateDatasetsCallback(TaskCallback):
             project_manager.projections.clear_projections()
 
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
         return None

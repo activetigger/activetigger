@@ -2,16 +2,17 @@ from pathlib import Path
 from typing import TypedDict
 
 from activetigger.datamodels import PrepareSplitModel
-from pydantic import BaseModel
 
-from task_manager.auto_callback_task import AbortableAutoCallbackTask, QueueName
+from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName, TaskScope
 from task_manager.celery import celery_app
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 from task_manager.tasks.prepare_dataset import prepare_dataset
 
 
-class PrepareDatasetTaskInput(BaseModel):
+class PrepareDatasetTaskInputs(TaskInputs[None]):
     # toolbox tasks belong to a user session, not to a project
-    username: str
+    project_slug: None = None
     session_id: str
     path_session: Path
     params: PrepareSplitModel
@@ -24,10 +25,11 @@ class PrepareDatasetTaskResult(TypedDict):
     result_path: str
 
 
-class PrepareDatasetTask(AbortableAutoCallbackTask):
-    name = "prepare dataset"
+class PrepareDatasetTask(AbortableActiveTiggerTask):
+    name: TaskNames = "prepare_dataset"
     # default queue; the dispatcher sends wtpsplit runs to the GPU queue
     queue = QueueName.CPU
+    scope: TaskScope = "orchestrator"
 
 
 @celery_app.task(
@@ -38,7 +40,7 @@ class PrepareDatasetTask(AbortableAutoCallbackTask):
     pydantic=True,
 )
 def prepare_dataset_task(
-    self: PrepareDatasetTask, inputs: PrepareDatasetTaskInput
+    self: PrepareDatasetTask, inputs: PrepareDatasetTaskInputs
 ) -> PrepareDatasetTaskResult:
     # progress lives at <session>/progress, read by Toolbox.status
     result_path = prepare_dataset(
@@ -48,7 +50,7 @@ def prepare_dataset_task(
         update_progress=self.update_progress,
     )
     return {
-        "username": inputs.username,
+        "username": inputs.user,
         "session_id": inputs.session_id,
         "result_path": str(result_path),
     }

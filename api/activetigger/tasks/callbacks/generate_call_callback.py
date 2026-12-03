@@ -14,7 +14,7 @@ class GenerateCallCallback(TaskCallback):
     # every answer is in the jsonl checkpoint: insert them and drop the file
     @classmethod
     def on_complete_task_specific(
-        cls, task_id: str, task_result: GenerateCallTaskResult, project_manager, process
+        cls, task_id: str, task_result: GenerateCallTaskResult, project_manager, computing_task
     ):
         print(
             f"Generation {task_result['batch']} by {task_result['username']}: "
@@ -24,8 +24,8 @@ class GenerateCallCallback(TaskCallback):
 
     # keep the answers already paid for, whether the batch failed or was stopped
     @classmethod
-    def on_failure_task_specific(cls, task_id, task_report, project_manager):
-        path_process = Path(task_report.task_args[0]["path_process"])
+    def on_failure_task_specific(cls, task_id, task_report, project_manager, computing_task):
+        path_process = computing_task.inputs.path_process
         project_manager._recover_generations_from_jsonl(
             path_process.joinpath(f"gen_{task_id}.jsonl")
         )

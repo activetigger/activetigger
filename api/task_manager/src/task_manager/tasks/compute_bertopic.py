@@ -17,15 +17,16 @@ from activetigger.datamodels import BertopicParamsModel, EventsDict
 from activetigger.functions import release_device_memory
 from activetigger.monitoring import TaskTimer
 from bertopic import BERTopic
+from celery.exceptions import TaskRevokedError
 from great_tables import GT, loc, style
 from jinja2 import Template
 from nltk.corpus import stopwords as nltk_stopwords
-from pydantic import BaseModel
 from simplemma import lemmatize
 from sklearn.feature_extraction.text import CountVectorizer
 from slugify import slugify
 
-from task_manager.auto_callback_task import UpdateProgressMethod
+from task_manager.active_tigger_task import UpdateProgressMethod
+from task_manager.task_input import TaskInputs
 from task_manager.tasks.compute_sbert import encode_sbert
 
 nltk.download("stopwords", quiet=True)
@@ -197,7 +198,7 @@ class CustomLemmatizer:
         return out
 
 
-class ComputeBertopicTaskInput(BaseModel):
+class ComputeBertopicTaskInput(TaskInputs[str]):
     path_bertopic: Path
     path_data: Path
     project_slug: str
@@ -270,7 +271,7 @@ class ComputeBertopic:
     def __stop_process_opportunity(self):
         """stop process by the user"""
         if self.is_aborted():
-            raise Exception("Process interrupted by user")
+            raise TaskRevokedError()
 
     def __init_paths(self) -> tuple[Path, Path]:
         """Creates a folder (projects/{project_slug}/bertopic/runs/{bertopic_run}/)
@@ -307,7 +308,7 @@ class ComputeBertopic:
                 )
             case "complete":
                 df = pd.read_parquet(self.path_data.joinpath(config.data_all))
-        return df  # ty: ignore[possibly-unresolved-reference]
+        return df
 
     def __check_text_data(self, df) -> pd.DataFrame:
         """Check the validity of the dataframe (contains necessary data, index,

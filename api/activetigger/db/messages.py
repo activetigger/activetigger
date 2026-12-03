@@ -162,8 +162,8 @@ class MessagesService:
     def get_inbox_for_user(self, user_name: str) -> list[Messages]:
         """
         Inbox for a user: every message row addressed to them, whether it is a
-        direct message (kind='user') or a project-distribution copy
-        (kind='project'). Ordered by time desc.
+        direct message (kind='user'), a project-distribution copy
+        (kind='project') or a task failure (kind='alert'). Ordered by time desc.
         """
         session = self.Session()
         try:
@@ -171,7 +171,7 @@ class MessagesService:
                 session.query(Messages)
                 .filter(
                     Messages.for_user == user_name,
-                    Messages.kind.in_(("user", "project")),
+                    Messages.kind.in_(("user", "project", "alert")),
                 )
                 .order_by(Messages.time.desc())
                 .all()
