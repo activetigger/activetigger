@@ -1,4 +1,4 @@
-import { FC, ReactNode, useEffect, useMemo, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import Tab from 'react-bootstrap/Tab';
 import Tabs from 'react-bootstrap/Tabs';
 import { Link } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { VictoryAxis, VictoryBar, VictoryChart, VictoryTheme } from 'victory';
 import { useComputeLexicometrics, useGetLexicometrics } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
 import { DistributionModel } from '../types';
+import { MiddleEllipsis } from './Annotation/MiddleEllipsis';
 import { StopProcessButton } from './StopProcessButton';
 
 interface LexicometricsManagementProps {
@@ -16,26 +17,35 @@ interface LexicometricsManagementProps {
 
 // light yellow pill for counts/scores
 const countBadgeStyle = { backgroundColor: '#fff3cd', color: '#664d03' };
+// blue-gray of the interface ($label-color)
+const chartColor = '#64809d';
 
 /**
  * Compact multicolumn ranked list: entries flow over as many columns as the
- * width allows, with the count/score displayed as a pill
+ * width allows, with the count/score displayed as a pill. Long labels are
+ * truncated in the middle so the pill always stays visible
  */
 const CompactRankedList: FC<{
-  items: { key: string; label: ReactNode; value: number | string }[];
+  items: { key: string; label: string; to?: string; value: number | string }[];
 }> = ({ items }) => (
   <ul className="list-unstyled mb-0" style={{ columnWidth: '14em', columnGap: '2.5em' }}>
     {items.map((item, index) => (
       <li
         key={item.key}
-        className="d-flex justify-content-between border-bottom py-1"
+        className="d-flex align-items-center border-bottom py-1"
         style={{ breakInside: 'avoid' }}
       >
-        <span>
-          <span className="text-muted me-2">{index + 1}.</span>
-          {item.label}
+        <span className="text-muted me-2 flex-shrink-0">{index + 1}.</span>
+        <span className="flex-grow-1 overflow-hidden" style={{ minWidth: 0 }}>
+          {item.to ? (
+            <Link to={item.to} className="d-block">
+              <MiddleEllipsis label={item.label} />
+            </Link>
+          ) : (
+            <MiddleEllipsis label={item.label} />
+          )}
         </span>
-        <span className="badge align-self-center" style={countBadgeStyle}>
+        <span className="badge flex-shrink-0 ms-2" style={countBadgeStyle}>
           {item.value}
         </span>
       </li>
@@ -44,7 +54,6 @@ const CompactRankedList: FC<{
 );
 
 const summaryLabels: [keyof DistributionModel['summary'], string][] = [
-  ['count', 'Documents'],
   ['mean', 'Mean'],
   ['std', 'Std'],
   ['min', 'Min'],
@@ -57,32 +66,38 @@ const summaryLabels: [keyof DistributionModel['summary'], string][] = [
 const DistributionSummaryTable: FC<{
   distributions: { label: string; distribution: DistributionModel }[];
 }> = ({ distributions }) => (
-  <table className="table table-sm w-auto">
-    <thead>
-      <tr>
-        <th></th>
-        {distributions.map(({ label }) => (
-          <th key={label}>{label}</th>
-        ))}
-      </tr>
-    </thead>
-    <tbody>
-      {summaryLabels.map(([key, label]) => (
-        <tr key={key}>
-          <td>{label}</td>
-          {distributions.map(({ label: column, distribution }) => (
-            <td key={column}>{distribution.summary[key] ?? '-'}</td>
+  <>
+    <div className="mb-2">
+      Documents: <b>{distributions[0]?.distribution.summary.count ?? '-'}</b>
+    </div>
+    <table className="table table-sm w-auto">
+      <thead>
+        <tr>
+          <th></th>
+          {distributions.map(({ label }) => (
+            <th key={label}>{label}</th>
           ))}
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {summaryLabels.map(([key, label]) => (
+          <tr key={key}>
+            <td>{label}</td>
+            {distributions.map(({ label: column, distribution }) => (
+              <td key={column}>{distribution.summary[key] ?? '-'}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </>
 );
 
-const DistributionHistogram: FC<{ title: string; distribution: DistributionModel }> = ({
-  title,
-  distribution,
-}) => {
+const DistributionHistogram: FC<{
+  title: string;
+  unit: string;
+  distribution: DistributionModel;
+}> = ({ title, unit, distribution }) => {
   // histogram bars positioned on bin centers
   const bars = useMemo(() => {
     const edges = distribution.histogram.bin_edges;
@@ -97,14 +112,21 @@ const DistributionHistogram: FC<{ title: string; distribution: DistributionModel
       : 1;
 
   return (
-    <div style={{ maxWidth: '420px' }}>
-      <VictoryChart theme={VictoryTheme.material} width={600} height={220} domainPadding={10}>
-        <VictoryAxis label={title} style={{ axisLabel: { padding: 30 } }} />
+    <div className="mb-3" style={{ maxWidth: '420px' }}>
+      <div className="fw-semibold text-center">{title}</div>
+      <VictoryChart
+        theme={VictoryTheme.material}
+        width={600}
+        height={220}
+        domainPadding={10}
+        padding={{ top: 15, bottom: 50, left: 60, right: 20 }}
+      >
+        <VictoryAxis label={unit} style={{ axisLabel: { padding: 30 } }} />
         <VictoryAxis dependentAxis label="Documents" style={{ axisLabel: { padding: 40 } }} />
         <VictoryBar
           data={bars}
           barWidth={Math.max(2, 550 / bars.length - 2)}
-          style={{ data: { fill: '#0072B2' } }}
+          style={{ data: { fill: chartColor } }}
         />
       </VictoryChart>
       <span className="explanations">Bin width: {binWidth.toFixed(1)}</span>
@@ -201,12 +223,14 @@ export const LexicometricsManagement: FC<LexicometricsManagementProps> = ({ proj
         </div>
         <div className="col-md-8">
           <DistributionHistogram
-            title="Words per document"
+            title="Distribution of words per document"
+            unit="Words"
             distribution={lexicometrics.statistics.words_per_doc}
           />
           {lexicometrics.statistics.tokens_per_doc ? (
             <DistributionHistogram
-              title="Tokens per document"
+              title="Distribution of tokens per document"
+              unit="Tokens"
               distribution={lexicometrics.statistics.tokens_per_doc}
             />
           ) : (
@@ -228,9 +252,14 @@ export const LexicometricsManagement: FC<LexicometricsManagementProps> = ({ proj
               value={nWordsDisplayed}
               onChange={(e) => setNWordsDisplayed(e.target.value)}
             >
-              <option value="20">20</option>
-              <option value="50">50</option>
-              <option value="all">All</option>
+              {[20, 50]
+                .filter((n) => n < lexicometrics.statistics.most_frequent_words.length)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              <option value="all">{lexicometrics.statistics.most_frequent_words.length}</option>
             </select>
           </div>
           <CompactRankedList
@@ -272,11 +301,8 @@ export const LexicometricsManagement: FC<LexicometricsManagementProps> = ({ proj
                   <CompactRankedList
                     items={currentWord.top_documents.map((element) => ({
                       key: element.element_id,
-                      label: (
-                        <Link to={`/projects/${projectSlug}/tag/${element.element_id}`}>
-                          {element.element_id}
-                        </Link>
-                      ),
+                      label: element.element_id,
+                      to: `/projects/${projectSlug}/tag/${element.element_id}`,
                       value: element.score,
                     }))}
                   />
@@ -314,8 +340,12 @@ export const LexicometricsManagement: FC<LexicometricsManagementProps> = ({ proj
                         {filteredDocuments.map((element) => (
                           <tr key={element.element_id}>
                             <td>
-                              <Link to={`/projects/${projectSlug}/tag/${element.element_id}`}>
-                                {element.element_id}
+                              <Link
+                                to={`/projects/${projectSlug}/tag/${element.element_id}`}
+                                className="d-block"
+                                style={{ maxWidth: '20em' }}
+                              >
+                                <MiddleEllipsis label={element.element_id} />
                               </Link>
                             </td>
                             <td>
