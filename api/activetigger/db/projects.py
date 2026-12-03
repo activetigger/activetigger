@@ -799,8 +799,8 @@ class ProjectsService:
             # Update references in models
             session.execute(
                 update(Models)
-                .filter_by(project_slug=project_slug, name=old_name)
-                .values(name=new_name)
+                .filter_by(project_slug=project_slug, scheme_name=old_name)
+                .values(scheme_name=new_name)
             )
 
             # Delete the old scheme
