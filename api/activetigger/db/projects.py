@@ -827,6 +827,10 @@ class ProjectsService:
             ).join(
                 subquery,
                 and_(
+                    # duplicated projects/schemes share element ids, users and times
+                    Annotations.project_slug == project_slug,
+                    Annotations.scheme_name == scheme,
+                    Annotations.dataset == dataset,
                     Annotations.element_id == subquery.c.element_id,
                     Annotations.user_name == subquery.c.user_name,
                     Annotations.time == subquery.c.last_timestamp,
