@@ -549,8 +549,8 @@
 /**
 * FOCUS MODE
 * Fullscreen modal showing only the annotation area (text, tags, comment).
-* Text size and width are driven by sliders in the modal header through
-* the --focus-font-size variable and the block's --text-width.
+* Text size, width and height are driven by sliders in the modal header through
+* the --focus-font-size / --focus-height variables and the block's --text-width.
 */
 #focus-modal {
   .modal-header {
@@ -594,8 +594,8 @@
   }
 
   .annotation-frame {
-    // ignore the regular text-frame height setting: use most of the screen
-    height: 72vh;
+    // ignore the regular text-frame height setting (inline in span mode)
+    height: calc(var(--focus-height, 72) * 1vh) !important;
     font-size: calc(16px * var(--focus-font-size, 100) / 100);
   }
 }

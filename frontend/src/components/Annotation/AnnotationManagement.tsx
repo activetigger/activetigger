@@ -662,10 +662,34 @@ export const AnnotationManagement: FC = () => {
                 }
               />
             </label>
+            <label>
+              <span className="small-gray">Height {displayConfig.focusTextHeight ?? 72}%</span>
+              <input
+                type="range"
+                min={20}
+                max={90}
+                step={2}
+                value={displayConfig.focusTextHeight ?? 72}
+                onChange={(e) =>
+                  setAppContext((prev) => ({
+                    ...prev,
+                    displayConfig: {
+                      ...prev.displayConfig,
+                      focusTextHeight: Number(e.target.value),
+                    },
+                  }))
+                }
+              />
+            </label>
           </div>
         </Modal.Header>
         <Modal.Body
-          style={{ '--focus-font-size': displayConfig.focusFontSize ?? 100 } as CSSProperties}
+          style={
+            {
+              '--focus-font-size': displayConfig.focusFontSize ?? 100,
+              '--focus-height': displayConfig.focusTextHeight ?? 72,
+            } as CSSProperties
+          }
         >
           {!imageGridActive && annotationArea}
         </Modal.Body>
