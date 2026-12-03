@@ -2,7 +2,7 @@ import axios from 'axios';
 import { saveAs } from 'file-saver';
 import { omit, toPairs, values } from 'lodash';
 import createClient, { Middleware } from 'openapi-fetch';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const PROJECTS_REFRESH_EVENT = 'at:refresh-projects';
 
@@ -56,8 +56,9 @@ async function fetchWithRetry(input: Request, signal?: AbortSignal): Promise<Res
       return await fetch(input.clone(), signal ? { signal } : undefined);
     } catch (error) {
       attempt += 1;
-      if ((error as Error).name === 'AbortError' || attempt > 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+      if ((error as Error).name === 'AbortError' || attempt > 4) throw error;
+      // jittered exponential backoff, ~7.5s in total
+      await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt + Math.random() * 250));
     }
   }
 }
@@ -625,6 +626,12 @@ export function useProject(projectSlug?: string) {
   // 2. create a fetchTrigger, a quick boolean which we will use to trigger an API call
   const [fetchTrigger, setFetchTrigger] = useState<boolean>(false);
   const { notify } = useNotifications();
+  // this hook is polled: tolerate transient failures before notifying
+  const failures = useRef(0);
+  const lastProject = useRef<{
+    slug: string;
+    data: paths['/projects/{project_slug}']['get']['responses'][200]['content']['application/json'];
+  } | null>(null);
 
   // 3. use an internal state to store the project thanks to useAsyncMemo
   const project = useAsyncMemo(async () => {
@@ -635,9 +642,15 @@ export function useProject(projectSlug?: string) {
         },
       });
       if (res.error) {
+        failures.current += 1;
+        const previous =
+          lastProject.current?.slug === projectSlug ? lastProject.current.data : null;
+        if (failures.current < 3 && previous) return previous;
         notify({ type: 'error', message: formatApiError(res.error) });
         return null;
       }
+      failures.current = 0;
+      lastProject.current = { slug: projectSlug, data: res.data };
       //return res.data.params;
       return res.data;
     }
