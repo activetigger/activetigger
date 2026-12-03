@@ -394,8 +394,8 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
             />
             <div className="invalid-feedback">Regex not valid</div>
             <Tooltip anchorSelect="#regex-tooltip">
-              Use CONTEXT= or QUERY= for specific requests, ID= to search by id (e.g. ID=abc,
-              ID=abc*, ID=a1,b2)
+              e.g. regex use (?i) for case-insensitive. Use CONTEXT= or QUERY= for specific
+              requests, ID= to search by id (e.g. ID=abc, ID=abc*, ID=a1,b2)
             </Tooltip>
           </div>
         )}

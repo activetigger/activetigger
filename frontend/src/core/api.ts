@@ -2003,7 +2003,9 @@ export function useGetAnnotationsFile(projectSlug: string | null) {
 
         if (!res.error) {
           notify({ type: 'success', message: 'Exporting annotated data.' });
-          saveAs(res.data, `annotations_${projectSlug}_${scheme}_${dataset}.${format}`);
+          // "all" covers every scheme and dataset, no dataset suffix
+          const suffix = scheme === 'all' ? '' : `_${dataset}`;
+          saveAs(res.data, `annotations_${projectSlug}_${scheme}${suffix}.${format}`);
         }
         return true;
       }

@@ -578,7 +578,7 @@ class QuickModels:
         Assemble the input series consumed by feature computation for
         the requested dataset.
 
-        For "all" we read `path_data_all` directly and index the series
+        For "all" we read `path_data_all` (plus imported elements) and index the series
         by `id_external` so the saved prediction parquet carries a
         meaningful row id (the CSV/xlsx exporter then promotes it to a
         first-position column named after `col_id`, matching the shape
@@ -589,6 +589,16 @@ class QuickModels:
             df = pd.read_parquet(self.features.path_all, columns=["id_external", "text"])
             series = df["text"]
             series.index = df["id_external"].astype(str)
+            # add imported elements (only present in the split files), as for BERT
+            data = self.features.data
+            for subset in (data.train, data.valid, data.test):
+                if subset is None or not {"id_external", "text"}.issubset(subset.columns):
+                    continue
+                extra = subset["text"].copy()
+                extra.index = subset["id_external"].astype(str)
+                extra = extra[~extra.index.isin(series.index)]
+                if not extra.empty:
+                    series = pd.concat([series, extra])
             series.index.name = "id_external"
             return series
         if dataset == "annotable":

@@ -390,7 +390,7 @@ export const ProjectExportPage: FC = () => {
                             disabled={quickPredictionLoading !== null}
                             onClick={() => downloadQuickPrediction('all')}
                           >
-                            Export prediction complete dataset
+                            Export prediction complete dataset (+ imported eval sets)
                             {quickPredictionLoading === 'all' && (
                               <PulseLoader color="white" size={6} className="ms-2" />
                             )}
@@ -450,7 +450,7 @@ export const ProjectExportPage: FC = () => {
                         disabled={predictionLoading !== null}
                         onClick={() => downloadPrediction('all')}
                       >
-                        Export prediction complete dataset (+ imported)
+                        Export prediction complete dataset (+ imported eval sets)
                         {predictionLoading === 'all' && (
                           <PulseLoader color="white" size={6} className="ms-2" />
                         )}

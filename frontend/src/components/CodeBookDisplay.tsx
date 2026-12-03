@@ -41,21 +41,41 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
   };
   // hooks and states to modify the codebook
   const { postCodebook } = usePostSchemeCodebook(projectSlug || null, currentScheme || null);
-  const [modifiedCodebook, setModifiedCodebook] = useState<string | undefined>(undefined);
+  const [modifiedCodebook, setModifiedCodebook] = useState<string>('');
+  const [showCodebookModal, setShowCodebookModal] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const hasChanges = modifiedCodebook !== (codebook || '');
 
-  // reset modified codebook when scheme changes
-  useEffect(() => {
-    setModifiedCodebook(undefined);
-  }, [currentScheme]);
-
-  const saveCodebook = async () => {
-    await postCodebook(modifiedCodebook || '', time || '');
-    setModifiedCodebook(undefined);
-    reFetchCodebook();
+  const closeEditor = () => {
+    setShowCodebookModal(false);
+    setConfirmDiscard(false);
   };
 
-  // open codebook edition
-  const [showCodebookModal, setShowCodebookModal] = useState(false);
+  // close the editor when scheme changes
+  useEffect(() => {
+    closeEditor();
+  }, [currentScheme]);
+
+  const openEditor = () => {
+    setModifiedCodebook(codebook || '');
+    setConfirmDiscard(false);
+    setShowCodebookModal(true);
+  };
+
+  // closing without saving discards, after confirmation if there are changes
+  const requestClose = () => {
+    if (hasChanges) setConfirmDiscard(true);
+    else closeEditor();
+  };
+
+  const saveCodebook = async () => {
+    if (hasChanges) {
+      await postCodebook(modifiedCodebook, time || '');
+      reFetchCodebook();
+    }
+    closeEditor();
+  };
+
   const openAsHTML = () => {
     const htmlContent = `
     <html>
@@ -97,14 +117,7 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
           <span style={{ fontWeight: 'bold' }}>📘 Guidelines</span>
           {canEdit && (
             <div id="edit-buttons-group" role="group">
-              <button
-                onClick={() => {
-                  setModifiedCodebook(undefined);
-                  setShowCodebookModal(true);
-                }}
-                title="Edit codebook"
-                className="btn btn-link p-0"
-              >
+              <button onClick={openEditor} title="Edit codebook" className="btn btn-link p-0">
                 <MdDriveFileRenameOutline size={20} />
               </button>
               <button onClick={openAsHTML} title="Open" className="btn btn-link p-0">
@@ -173,26 +186,22 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
         </div>
       </div>
 
-      <Modal
-        show={showCodebookModal}
-        onHide={() => {
-          setShowCodebookModal(false);
-          saveCodebook();
-        }}
-        id="codebook-modal"
-        size="xl"
-      >
+      <Modal show={showCodebookModal} onHide={requestClose} id="codebook-modal" size="xl">
         <Modal.Header closeButton>
           <Modal.Title>Edit your current codebook</Modal.Title>
         </Modal.Header>
         <Modal.Body>
           <CodebookManagement
-            codebook={codebook}
-            time={time}
-            modifiedCodebook={modifiedCodebook}
-            setModifiedCodebook={setModifiedCodebook}
-            saveCodebook={saveCodebook}
-            callbackOnClose={setShowCodebookModal}
+            content={modifiedCodebook}
+            setContent={(content) => {
+              setModifiedCodebook(content);
+              setConfirmDiscard(false);
+            }}
+            onSave={saveCodebook}
+            onCancel={requestClose}
+            confirmDiscard={confirmDiscard}
+            onDiscard={closeEditor}
+            onKeepEditing={() => setConfirmDiscard(false)}
           />
         </Modal.Body>
       </Modal>
