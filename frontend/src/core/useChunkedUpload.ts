@@ -11,8 +11,8 @@ import { getAuthHeaders, useAuth } from './useAuth';
  */
 
 // small enough that one chunk goes through well under a 60s proxy timeout
-// even on a slow connection (~1 Mbps)
-const CHUNK_SIZE = 4 * 1024 * 1024;
+// even on a slow connection (~1 Mbps), base64 overhead included
+const CHUNK_SIZE = 3 * 1024 * 1024;
 const CHUNK_RETRIES = 3;
 
 // retry transient failures (the GENES proxy kills connections mid-request);
@@ -28,6 +28,17 @@ async function withRetry<T>(call: () => Promise<T>): Promise<T> {
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
     }
   }
+}
+
+// chunks are sent as base64 text: the GENES firewall blocks binary bodies
+// (zip, parquet) as attacks
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
 export interface StagedUpload {
@@ -61,17 +72,19 @@ export function useChunkedUpload() {
 
         for (let index = 0; index < totalChunks; index++) {
           const blob = file.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE);
+          const encoded = await blobToBase64(blob);
           await withRetry(() =>
             axios.postForm(
               `${url}/upload/chunk`,
-              { file: new File([blob], file.name) },
+              { file: new File([encoded], 'chunk.txt', { type: 'text/plain' }) },
               {
-                params: { upload_id: uploadId, index },
+                params: { upload_id: uploadId, index, encoding: 'base64' },
                 headers,
                 signal: ctrl.signal,
+                // loaded counts base64 bytes: scale back to file bytes
                 onUploadProgress: ({ loaded }) =>
                   setProgression({
-                    loaded: Math.min(index * CHUNK_SIZE + loaded, file.size),
+                    loaded: Math.min(index * CHUNK_SIZE + Math.floor(loaded * 0.75), file.size),
                     total: file.size,
                   }),
               },

@@ -1,3 +1,4 @@
+import base64
 import io
 import time
 from pathlib import Path
@@ -295,3 +296,28 @@ def test_project_creation_requires_upload_id(client: TestClient, superuser_heade
     r = client.post("/api/projects/new", json=data.model_dump(), headers=superuser_headers)
     assert r.status_code == 400
     assert "upload_id" in r.json()["detail"]
+
+
+def test_base64_chunks(client: TestClient, superuser_headers: dict[str, str]):
+    """
+    chunks sent with encoding=base64 are decoded before being stored
+    """
+    r = _start(client, superuser_headers, total_chunks=1)
+    upload_id = r.json()["upload_id"]
+    r = client.post(
+        f"/api/upload/chunk?upload_id={upload_id}&index=0&encoding=base64",
+        headers=superuser_headers,
+        files={"file": ("blob", base64.b64encode(CSV_CONTENT), "text/plain")},
+    )
+    assert r.status_code == 200, r.text
+    r = client.post(f"/api/upload/finish?upload_id={upload_id}", headers=superuser_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["size"] == len(CSV_CONTENT)
+
+    r = _start(client, superuser_headers, total_chunks=1)
+    r = client.post(
+        f"/api/upload/chunk?upload_id={r.json()['upload_id']}&index=0&encoding=base64",
+        headers=superuser_headers,
+        files={"file": ("blob", b"not base64 !!", "text/plain")},
+    )
+    assert r.status_code == 400
