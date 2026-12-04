@@ -223,11 +223,12 @@ class Orchestrator:
         if project.filename is not None:
             project.filename = sanitize_uploaded_filename(project.filename)
 
-        # test if the name of the column is specified
-        if project.col_id is None or project.col_id == "":
-            raise InvalidInputError("No column selected for the id")
-        if project.cols_text is None or len(project.cols_text) == 0:
-            raise InvalidInputError("No column selected for the text")
+        # test if the name of the column is specified (image projects set their own)
+        if project.kind != "image":
+            if project.col_id is None or project.col_id == "":
+                raise InvalidInputError("No column selected for the id")
+            if project.cols_text is None or len(project.cols_text) == 0:
+                raise InvalidInputError("No column selected for the text")
 
         project.dir = self.path.joinpath(project_slug)
 

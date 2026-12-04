@@ -130,8 +130,8 @@ export const ProjectCreationFormImagexp: FC = () => {
   return (
     <form onSubmit={handleSubmit(onSubmit)}>
       <div className="alert alert-warning small">
-        Experimental: image projects support only a minimal workflow (no BERT, no regex). Max 1 GB
-        zip, 100 MB per image.
+        Experimental: image projects support only a minimal workflow (no BERT, no regex). Expected
+        input: a .zip of .png/.jpg images (file name = id), max 8 GB, 100 MB per image.
       </div>
       <label className="form-label">Project name</label>
       <input className="form-control mb-2" {...register('project_name', { required: true })} />
