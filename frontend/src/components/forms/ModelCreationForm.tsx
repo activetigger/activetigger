@@ -20,6 +20,7 @@ type BertModel = {
   priority: number;
   comment: string;
   language: string;
+  windows?: number | null; // max tokens handled by the model, when known
 };
 
 export const ModelCreationForm: FC<ModelCreationFormProps> = ({
@@ -101,6 +102,12 @@ export const ModelCreationForm: FC<ModelCreationFormProps> = ({
   useEffect(() => {
     setDisableMaxLengthInput(autoMaxLengthValue);
   }, [autoMaxLengthValue]);
+  // warn when the requested context window exceeds what the base model handles
+  const baseValue = watch('base') ?? availableBaseModels?.[0]?.value;
+  const maxLengthValue = Number(watch('max_length'));
+  const selectedBase = filteredModels.find((m) => m.name === baseValue);
+  const maxLengthExcess =
+    !autoMaxLengthValue && !!selectedBase?.windows && maxLengthValue > selectedBase.windows;
   const dichotomization = watch('dichotomize');
   useEffect(() => {
     if (dichotomization === 'No dichotomization') setDisableLabelsToIgnore(false);
@@ -184,6 +191,12 @@ export const ModelCreationForm: FC<ModelCreationFormProps> = ({
           />
         </div>
       </div>
+      {maxLengthExcess && (
+        <div className="alert alert-warning small" role="alert">
+          {selectedBase?.name} handles at most {selectedBase?.windows} tokens: the context window
+          will be capped to that value.
+        </div>
+      )}
 
       <label>
         Epochs{' '}

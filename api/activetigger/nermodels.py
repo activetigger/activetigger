@@ -84,12 +84,14 @@ class NerModels:
                     "priority": 10,
                     "comment": "",
                     "language": "en",
+                    "windows": 8192,
                 },
                 {
                     "name": "camembert/camembert-base",
                     "priority": 0,
                     "comment": "",
                     "language": "fr",
+                    "windows": 512,
                 },
             ]
 

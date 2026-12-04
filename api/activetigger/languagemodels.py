@@ -79,18 +79,21 @@ class LanguageModels:
                 "priority": 10,
                 "comment": "",
                 "language": "en",
+                "windows": 512,
             },
             {
                 "name": "almanach/camembertav2-base",
                 "priority": 10,
                 "comment": "",
                 "language": "fr",
+                "windows": 1024,
             },
             {
                 "name": "jhu-clsp/mmBERT-base",
                 "priority": 8,
                 "comment": "",
                 "language": "multi",
+                "windows": 8192,
             },
         ]
         if list_models is not None and Path(list_models).exists():

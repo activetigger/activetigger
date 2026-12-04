@@ -1,28 +1,28 @@
-name,priority,comment,language, size, parameters, windows,
-answerdotai/ModernBERT-base,9,,en, 600, 150,
-camembert/camembert-large,2,,fr, 1350, 337,
-flaubert/flaubert_base_cased,6,,fr, 550, 140,
-almanach/moderncamembert-base,8,,fr, 550, 136,
-almanach/camembertav2-base,10,,fr, 450, 111,
-camembert/camembert-base,8,,fr, 445, 111,
-distilbert-base-cased,0,,en, 260, 66,
-roberta-base,0,,en, 500, 125,
-microsoft/deberta-base,0,,en, 560, 100,
-distilbert-base-multilingual-cased,0,,multi, 135, 500,
-microsoft/Multilingual-MiniLM-L12-H384,0,,multi, 96, 470,
-ckiplab/bert-base-chinese-ws,5,,cn, 400,,
-hfl/chinese-roberta-wwm-ext,5,,cn, 400,,
-deepset/gbert-base,5,,de, 440, 111,
-deepset/gbert-large,4,,de, 1350, 440,
-tohoku-nlp/bert-base-japanese-v3,5,,ja, 100, 440,
-dccuchile/bert-base-spanish-wwm-cased,6,,es, 550, 110,
-PlanTL-GOB-ES/roberta-base-bne,5,,es, 440, 125,
-EuroBERT/EuroBERT-610m,6,,multi,3000,610
-facebookAI/xlm-roberta-base,4,,multi,1100,280,
-facebookAI/xlm-roberta-large,6,,multi,2200,560,
-microsoft/deberta-v3-small,6,,en, 550, 44,
-microsoft/deberta-v3-base,10,,en, 710, 86,
-microsoft/deberta-v3-large,6,,en, 1500, 304,
-microsoft/deberta-v2-xlarge,5,,en, 3600, 900,
-jhu-clsp/mmBERT-base,8,,multi,1200,370,8000
-NbAiLab/nb-bert-large,10,,nb,1600,400,
+name,priority,comment,language,size,parameters,windows
+answerdotai/ModernBERT-base,9,,en,600,150,8192
+camembert/camembert-large,2,,fr,1350,337,512
+flaubert/flaubert_base_cased,6,,fr,550,140,512
+almanach/moderncamembert-base,8,,fr,550,136,8192
+almanach/camembertav2-base,10,,fr,450,111,1024
+camembert/camembert-base,8,,fr,445,111,512
+distilbert-base-cased,0,,en,260,66,512
+roberta-base,0,,en,500,125,512
+microsoft/deberta-base,0,,en,560,100,512
+distilbert-base-multilingual-cased,0,,multi,135,500,512
+microsoft/Multilingual-MiniLM-L12-H384,0,,multi,96,470,512
+ckiplab/bert-base-chinese-ws,5,,cn,400,,512
+hfl/chinese-roberta-wwm-ext,5,,cn,400,,512
+deepset/gbert-base,5,,de,440,111,512
+deepset/gbert-large,4,,de,1350,440,512
+tohoku-nlp/bert-base-japanese-v3,5,,ja,100,440,512
+dccuchile/bert-base-spanish-wwm-cased,6,,es,550,110,512
+PlanTL-GOB-ES/roberta-base-bne,5,,es,440,125,512
+EuroBERT/EuroBERT-610m,6,,multi,3000,610,8192
+facebookAI/xlm-roberta-base,4,,multi,1100,280,512
+facebookAI/xlm-roberta-large,6,,multi,2200,560,512
+microsoft/deberta-v3-small,6,,en,550,44,512
+microsoft/deberta-v3-base,10,,en,710,86,512
+microsoft/deberta-v3-large,6,,en,1500,304,512
+microsoft/deberta-v2-xlarge,5,,en,3600,900,512
+jhu-clsp/mmBERT-base,8,,multi,1200,370,8192
+NbAiLab/nb-bert-large,10,,nb,1600,400,512
