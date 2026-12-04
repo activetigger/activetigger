@@ -367,7 +367,21 @@ export const AnnotationManagement: FC = () => {
     getNextElementId().then((res) => {
       if (res && res.n_sample) setNSample(res.n_sample);
       if (res && res.element_id) {
+        // same stash as the URL effect: this path also selects an element
+        const meta = { selection: res.selection, similarity: res.similarity, rank: res.rank };
+        nextSelectionMeta.current[res.element_id] = meta;
         if (res.element_id === elementId) {
+          // no navigation, so the element is not refetched: overlay here
+          setElement((prev) =>
+            prev && prev.element_id === res.element_id
+              ? {
+                  ...prev,
+                  selection: meta.selection ?? prev.selection,
+                  similarity: meta.similarity ?? prev.similarity,
+                  rank: meta.rank ?? prev.rank,
+                }
+              : prev,
+          );
           notify({
             type: 'warning',
             message:

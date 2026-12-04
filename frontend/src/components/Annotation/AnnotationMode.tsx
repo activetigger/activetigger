@@ -187,6 +187,23 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
     }
   }, [developmentMode, selectionConfig.mode, setAppContext]);
 
+  // in prompt mode, default to the first available prompt (also when the selected one was deleted)
+  const promptIds = (
+    (project as unknown as { prompts?: PromptsProjectStateModel | null } | undefined)?.prompts
+      ?.available ?? []
+  )
+    .map((p) => p.prompt_id)
+    .join('|');
+  useEffect(() => {
+    if (selectionConfig.mode !== 'prompt' || promptIds === '') return;
+    const ids = promptIds.split('|');
+    if (selectionConfig.prompt_id && ids.includes(selectionConfig.prompt_id)) return;
+    setAppContext((prev) => ({
+      ...prev,
+      selectionConfig: { ...prev.selectionConfig, prompt_id: ids[0] },
+    }));
+  }, [selectionConfig.mode, selectionConfig.prompt_id, promptIds, setAppContext]);
+
   // "wrong predictions" sample requires an active model on the train phase;
   // reset it to "all" when those conditions no longer hold.
   useEffect(() => {
@@ -320,7 +337,6 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
                         }))
                       }
                     >
-                      <option value="">— select a prompt —</option>
                       {available.map((p) => (
                         <option key={p.prompt_id} value={p.prompt_id}>
                           {p.text.length > 40 ? p.text.slice(0, 40) + '…' : p.text}
