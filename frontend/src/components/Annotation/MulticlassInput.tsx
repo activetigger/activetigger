@@ -181,9 +181,11 @@ export const MulticlassInput: FC<MulticlassInputProps> = ({
               label={element?.predict.label}
               forceComplete={displayConfig.forceCompleteLabel}
             />{' '}
-            <span className="badge m-0 p-1" id="predict-probability">
-              p={predict_proba}
-            </span>
+            {displayConfig.displayPredictionStat && (
+              <span className="badge m-0 p-1" id="predict-probability">
+                p={predict_proba}
+              </span>
+            )}
             <span className="badge hotkey">P</span>
           </button>
         </div>
