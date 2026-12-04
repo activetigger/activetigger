@@ -1,3 +1,4 @@
+import threading
 from typing import Annotated
 
 from fastapi import (
@@ -6,6 +7,7 @@ from fastapi import (
     HTTPException,
     Query,
 )
+from task_manager.task_names import TaskNames
 
 from activetigger.app.dependencies import (
     ProjectAction,
@@ -30,6 +32,15 @@ from activetigger.project import Project
 from activetigger.uploads import get_upload_staging
 
 router = APIRouter(tags=["models"])
+
+PREDICT_TASKS: list[TaskNames] = [
+    "predict_bert",
+    "predict_image",
+    "predict_ner",
+    "predict_ml",
+    "predict_with_features",
+]
+_predict_lock = threading.Lock()
 
 # Reusable query-param validator for any user-supplied model name. Mirrors
 # the same regex used in BertModelModel.name / ImageModelModel.name so query
@@ -217,113 +228,124 @@ def predict(
 
     """
     test_rights(ProjectAction.ADD, current_user.username, project.name)
-    try:
-        # types of prediction
-        if kind not in ["quick", "bert", "image", "ner"]:
-            raise InvalidInputError(f"Model kind {kind} not recognized")
-
-        if dataset_type not in ["annotable", "external", "all"]:
-            raise InvalidInputError(f"Dataset {dataset_type} not recognized")
-
-        # the external dataset arrives as a staged chunked upload (see
-        # activetigger.uploads): move it into the project data folder where
-        # the prediction task reads it back by filename
-        if external_dataset is not None:
-            target = get_upload_staging().move_to(
-                current_user.username,
-                external_dataset.upload_id,
-                project.data.path_datasets,
-                (".csv", ".parquet", ".xlsx"),
-            )
-            external_dataset.filename = target.name
-
-        # managing the perimeter of the prediction
-        datasets = None
-        if dataset_type == "annotable":
-            datasets = ["train"]
-            if project.data.valid is not None:
-                datasets.append("valid")
-            if project.data.test is not None:
-                datasets.append("test")
-        if dataset_type == "external":
-            if kind not in ("bert", "quick"):
-                raise Exception(
-                    "External dataset prediction is only available for bert and quick models"
+    # serialized: a repeated request (double click, client retry) must see the first task
+    with _predict_lock:
+        for ct in project.task_registry.project_computing_tasks(
+            project.name, user=current_user.username, kinds=PREDICT_TASKS
+        ):
+            ct_model = getattr(ct.inputs, "model_name", None) or getattr(ct.inputs, "name", None)
+            ct_dataset = getattr(ct.inputs, "dataset", None)
+            if ct_model == model_name and ct_dataset in (None, dataset_type):
+                raise HTTPException(
+                    status_code=409, detail="This prediction is already queued or running"
                 )
+        try:
+            # types of prediction
+            if kind not in ["quick", "bert", "image", "ner"]:
+                raise InvalidInputError(f"Model kind {kind} not recognized")
 
-        if kind == "bert":
-            if dataset_type == "external" and external_dataset is None:
-                raise Exception("External dataset must be provided for external prediction")
-            project.start_language_model_prediction_task(
-                username=current_user.username,
-                dataset_type=dataset_type,
-                datasets=datasets,
-                scheme_name=scheme,
-                model_name=model_name,
-                external_dataset=external_dataset,
-                batch_size=batch_size,
-            )
+            if dataset_type not in ["annotable", "external", "all"]:
+                raise InvalidInputError(f"Dataset {dataset_type} not recognized")
 
-        if kind == "quick":
-            if dataset_type == "all":
-                # Predict on the whole source dataset (path_data_all) — the
-                # PredictWithFeatures task (re)computes the features the
-                # model was trained on and applies the model in one go.
-                project.quickmodels.get_predict_on_dataset_task(
-                    name=model_name,
-                    username=current_user.username,
-                    dataset="all",
+            # the external dataset arrives as a staged chunked upload (see
+            # activetigger.uploads): move it into the project data folder where
+            # the prediction task reads it back by filename
+            if external_dataset is not None:
+                target = get_upload_staging().move_to(
+                    current_user.username,
+                    external_dataset.upload_id,
+                    project.data.path_datasets,
+                    (".csv", ".parquet", ".xlsx"),
                 )
-            elif dataset_type == "external":
-                if external_dataset is None:
-                    raise Exception("External dataset must be provided for external prediction")
-                project.quickmodels.get_predict_on_external_dataset_task(
-                    name=model_name,
-                    username=current_user.username,
-                    external_dataset=external_dataset,
-                )
-            else:
-                if datasets is None:
+                external_dataset.filename = target.name
+
+            # managing the perimeter of the prediction
+            datasets = None
+            if dataset_type == "annotable":
+                datasets = ["train"]
+                if project.data.valid is not None:
+                    datasets.append("valid")
+                if project.data.test is not None:
+                    datasets.append("test")
+            if dataset_type == "external":
+                if kind not in ("bert", "quick"):
                     raise Exception(
-                        "Dataset parameter must be specified for quick model prediction"
+                        "External dataset prediction is only available for bert and quick models"
                     )
-                project.start_quick_model_prediction_task(
+
+            if kind == "bert":
+                if dataset_type == "external" and external_dataset is None:
+                    raise Exception("External dataset must be provided for external prediction")
+                project.start_language_model_prediction_task(
                     username=current_user.username,
                     dataset_type=dataset_type,
                     datasets=datasets,
                     scheme_name=scheme,
                     model_name=model_name,
+                    external_dataset=external_dataset,
+                    batch_size=batch_size,
                 )
 
-        if kind == "image":
-            project.start_image_model_prediction(
-                username=current_user.username,
-                dataset_type=dataset_type,
-                datasets=datasets,
-                scheme_name=scheme,
-                model_name=model_name,
-                batch_size=batch_size,
-            )
+            if kind == "quick":
+                if dataset_type == "all":
+                    # Predict on the whole source dataset (path_data_all) — the
+                    # PredictWithFeatures task (re)computes the features the
+                    # model was trained on and applies the model in one go.
+                    project.quickmodels.get_predict_on_dataset_task(
+                        name=model_name,
+                        username=current_user.username,
+                        dataset="all",
+                    )
+                elif dataset_type == "external":
+                    if external_dataset is None:
+                        raise Exception("External dataset must be provided for external prediction")
+                    project.quickmodels.get_predict_on_external_dataset_task(
+                        name=model_name,
+                        username=current_user.username,
+                        external_dataset=external_dataset,
+                    )
+                else:
+                    if datasets is None:
+                        raise Exception(
+                            "Dataset parameter must be specified for quick model prediction"
+                        )
+                    project.start_quick_model_prediction_task(
+                        username=current_user.username,
+                        dataset_type=dataset_type,
+                        datasets=datasets,
+                        scheme_name=scheme,
+                        model_name=model_name,
+                    )
 
-        if kind == "ner":
-            project.start_ner_prediction_task(
-                username=current_user.username,
-                dataset_type=dataset_type,
-                datasets=datasets,
-                scheme_name=scheme,
-                model_name=model_name,
-                external_dataset=external_dataset,
-                batch_size=batch_size,
+            if kind == "image":
+                project.start_image_model_prediction(
+                    username=current_user.username,
+                    dataset_type=dataset_type,
+                    datasets=datasets,
+                    scheme_name=scheme,
+                    model_name=model_name,
+                    batch_size=batch_size,
+                )
+
+            if kind == "ner":
+                project.start_ner_prediction_task(
+                    username=current_user.username,
+                    dataset_type=dataset_type,
+                    datasets=datasets,
+                    scheme_name=scheme,
+                    model_name=model_name,
+                    external_dataset=external_dataset,
+                    batch_size=batch_size,
+                )
+            orchestrator = get_orchestrator()
+            orchestrator.log_action(
+                current_user.username,
+                f"PREDICT MODEL: {model_name} - {kind} DATASET: {dataset_type}",
+                project.name,
             )
-        orchestrator = get_orchestrator()
-        orchestrator.log_action(
-            current_user.username,
-            f"PREDICT MODEL: {model_name} - {kind} DATASET: {dataset_type}",
-            project.name,
-        )
-    except Exception as e:
-        print(f"ERROR in /models/predict\n{e}\n\n")
-        raise HTTPException(status_code=500, detail=str(e))
+        except Exception as e:
+            print(f"ERROR in /models/predict\n{e}\n\n")
+            raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/models/bert/train", dependencies=[Depends(verified_user)])

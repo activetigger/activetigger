@@ -56,7 +56,9 @@ async function fetchWithRetry(input: Request, signal?: AbortSignal): Promise<Res
       return await fetch(input.clone(), signal ? { signal } : undefined);
     } catch (error) {
       attempt += 1;
-      if ((error as Error).name === 'AbortError' || attempt > 4) throw error;
+      // only idempotent requests: a POST may have reached the server before the reset
+      const idempotent = input.method === 'GET' || input.method === 'HEAD';
+      if (!idempotent || (error as Error).name === 'AbortError' || attempt > 4) throw error;
       // jittered exponential backoff, ~7.5s in total
       await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt + Math.random() * 250));
     }
