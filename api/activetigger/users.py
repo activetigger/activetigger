@@ -197,6 +197,7 @@ class Users:
         # test if the user doesn't exist, even among deactivated users
         if new_user.username in self.existing_users(active=False):
             raise AlreadyExistsError("Username already exists")
+        self.check_email_available(new_user.contact)
         hash_pwd = get_hash(new_user.password)
         self.db_manager.users_service.add_user(
             new_user.username,
@@ -205,6 +206,16 @@ class Users:
             created_by,
             contact=new_user.contact,
         )
+
+    def check_email_available(self, email: str | None, username: str | None = None) -> None:
+        """
+        An email can be held by only one active account (deleted accounts free it)
+        """
+        if not email or not email.strip():
+            return
+        holder = self.db_manager.users_service.get_user_by_mail(email)
+        if holder is not None and holder != username:
+            raise AlreadyExistsError("Email already used by another account")
 
     def delete_user(self, user_to_delete: str, username: str) -> None:
         """
@@ -285,12 +296,7 @@ class Users:
         user = self.get_user(username)
         if not compare_to_hash(password, user.hashed_password):
             raise InvalidInputError("Wrong password")
-        try:
-            existing = self.db_manager.users_service.get_user_by_mail(new_email)
-        except Exception:
-            existing = None
-        if existing is not None and existing != username:
-            raise Exception("Email already used by another account")
+        self.check_email_available(new_email, username)
         self.db_manager.users_service.change_contact(username, new_email)
 
     def get_contact(self, username: str) -> str:
@@ -583,16 +589,16 @@ class Users:
 
     def reset_password(self, mail: str) -> None:
         """
-        Reset password for a user with the given email
+        Reset password for the active account with the given email
         """
-        # Check if mail is connected to a user
+        mail = mail.strip()
+        if not mail:
+            raise InvalidInputError("Invalid email address")
         user_name = self.db_manager.users_service.get_user_by_mail(mail)
+        if user_name is None:
+            raise NotFoundError(f"No active user with mail {mail}")
 
-        # Generate a random password
+        # the password is changed only once the mail is sent
         new_password = secrets.token_hex(16)
-
-        # Send the mail to the user with the new password
         self.messages.send_mail_reset_password(user_name, mail, new_password)
-
-        # Update the user's password in the database
         self.force_change_password(user_name, new_password)

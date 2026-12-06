@@ -178,12 +178,17 @@ class UsersService:
             ).all()
             return list(set([row[0] for row in result]))
 
-    def get_user_by_mail(self, mail: str) -> str:
+    def get_user_by_mail(self, mail: str) -> str | None:
+        """
+        Active user holding a contact email, if any
+        """
         with self.SessionMaker() as session:
-            user = session.scalars(select(Users).filter_by(contact=mail)).first()
-            if user is None:
-                raise DBException(f"User with mail {mail} not found")
-            return user.user_name
+            return session.scalars(
+                select(Users.user_name).where(
+                    func.lower(Users.contact) == mail.strip().lower(),
+                    Users.deactivated.is_(None),
+                )
+            ).first()
 
     def get_project_users_last_annotation(self, project_slug: str) -> dict[str, AnnotationModel]:
         """
