@@ -272,7 +272,10 @@ export const SelectActiveLearning: FC<SelectActiveLearningProps> = ({
             <ButtonNewFeature projectSlug={projectSlug || ''} />
           </div>
         )}
-        {availableQuickModels.length + Object.keys(availableBertModels).length > 0 && (
+        {availableQuickModels.length +
+          Object.keys(availableBertModels).length +
+          Object.keys(availableImageModels).length >
+          0 && (
           <>
             {/* current active model status */}
             <div className="horizontal center mb-2 gap-2">
@@ -338,6 +341,15 @@ export const SelectActiveLearning: FC<SelectActiveLearningProps> = ({
                   setPendingModel(selectedOption);
                 }}
                 isSearchable
+                formatOptionLabel={(option) =>
+                  option.isDisabled ? (
+                    <span>
+                      {option.label} <small>— predictions not computed</small>
+                    </span>
+                  ) : (
+                    option.label
+                  )
+                }
                 placeholder="Select a model for active learning"
                 className="w-50"
               />
