@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
 import { useGetElementById } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
+import { displayTime } from '../core/utils';
 import { ElementOutModel, ProjectionOutModel } from '../types';
 import { ImageClassificationPanelImagexp } from './Annotation/ImageClassificationPanelImagexp';
 import { ProjectionVizSigma } from './ProjectionVizSigma';
@@ -176,7 +177,8 @@ export const ProjectionExplorer: FC<ProjectionExplorerProps> = ({
                   {selectedElement.history?.map((e) => {
                     return (
                       <li key={`${e.time}-${e.user}`}>
-                        label: {e.label ? e.label : 'label removed'} ({e.time} by {e.user})
+                        label: {e.label ? e.label : 'label removed'} (
+                        {e.time ? displayTime(e.time) : ''} by {e.user})
                         <br />
                       </li>
                     );

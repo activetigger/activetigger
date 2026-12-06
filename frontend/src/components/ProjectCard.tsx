@@ -6,6 +6,7 @@ import { HiOutlineDocumentText, HiOutlinePhotograph } from 'react-icons/hi';
 import { useNavigate } from 'react-router-dom';
 import { useDeleteProject, useGetProjectSummary } from '../core/api';
 import { downloadSummaryMd, ProjectSummary } from '../core/projectSummary';
+import { displayTime } from '../core/utils';
 import { AvailableProjectsModel } from '../types';
 
 interface ProjectCardProps {
@@ -65,7 +66,7 @@ export const ProjectCard: FC<ProjectCardProps> = ({ project, resetContext }) => 
         </p>
         <p className="projectdetails">
           <span id="key">Created: </span>
-          <span id="value">{project.created_at}</span>
+          <span id="value">{displayTime(project.created_at)}</span>
         </p>
 
         {project.size != null && <span className="badge info">memory {project.size} Mo</span>}

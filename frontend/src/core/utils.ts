@@ -557,9 +557,18 @@ export function isValidRegex(pattern: string) {
   }
 }
 
+// backend times are UTC, often without offset marker
+export const parseServerTime = (time: string): Date => {
+  const iso = time.trim().replace(' ', 'T').replace(/\.\d+/, '');
+  return new Date(/(Z|[+-]\d{2}(:?\d{2})?)$/.test(iso) ? iso : `${iso}Z`);
+};
+
+// 2025-12-11 10:50:57.786644 (UTC) -> 2025-12-11 11:50 (browser timezone)
 export const displayTime = (time: string) => {
-  // 2025-12-11 10:50:57.786644 -> 2025-12-11 10:50
-  return time.slice(0, time.indexOf(':') + 3);
+  const date = parseServerTime(time);
+  if (isNaN(date.getTime())) return time.slice(0, time.indexOf(':') + 3);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
 // Match feature names that act as text representations suitable

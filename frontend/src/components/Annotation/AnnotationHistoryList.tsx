@@ -9,7 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
 import { useAppContext } from '../../core/useAppContext';
 import { useAnnotationSessionHistory } from '../../core/useHistory';
-import { displayTime } from '../../core/utils';
+import { displayTime, parseServerTime } from '../../core/utils';
 import { ElementHistoryPoint } from '../../types';
 import { AnnotationIcon, NoAnnotationIcon } from '../Icons';
 import { ImageThumbnailImagexp } from '../ImageThumbnailImagexp';
@@ -33,7 +33,7 @@ const AnnotationHistoryEntry: FC<{
 }> = ({ elementHistoryPoint, isImageKind }) => {
   const { projectName, elementId: currentElementId } = useParams();
 
-  const date = elementHistoryPoint.time ? new Date(elementHistoryPoint.time) : undefined;
+  const date = elementHistoryPoint.time ? parseServerTime(elementHistoryPoint.time) : undefined;
   const now = new Date();
   const sameDay = date
     ? now.getDate() === date.getDate() &&
