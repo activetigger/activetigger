@@ -30,7 +30,7 @@ export const ProjectModelPage: FC = () => {
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const [activeKey, setActiveKey] = useState<string>(
-    requestedTab && ['models', 'evaluation', 'prediction'].includes(requestedTab)
+    requestedTab && ['models', 'evaluation', 'generalization', 'prediction'].includes(requestedTab)
       ? requestedTab
       : 'models',
   );
@@ -88,18 +88,25 @@ export const ProjectModelPage: FC = () => {
               </Tab>
               <Tab eventKey="evaluation" title="Evaluation">
                 <div className="explanations ms-3">
-                  Evaluate your models on annotations (train, eval and test){' '}
+                  Evaluate and compare your models on the validation set{' '}
                   <a className="evaldataset">
                     <HiOutlineQuestionMarkCircle />
                   </a>
                   .
                 </div>
                 <Tooltip anchorSelect=".evaldataset" place="top">
-                  Use validation statistics to choose the best model and test statistics for final
-                  generalization scores of the best model (do not choose models based on this)
+                  Use validation statistics to choose the best model (Train (eval) if the project
+                  has no validation set). Test statistics are in the Generalization tab.
                   <br />
                 </Tooltip>
                 {isImage ? <ImageModelEvaluation /> : <ModelEvaluation />}
+              </Tab>
+              <Tab eventKey="generalization" title="Generalization" mountOnEnter unmountOnExit>
+                <div className="explanations ms-3">
+                  Examine the final generalization scores of your best model on the test set. Do
+                  this once, at the end: do not choose models based on these scores.
+                </div>
+                {isImage ? <ImageModelEvaluation mode="test" /> : <ModelEvaluation mode="test" />}
               </Tab>
               {!isImage && (
                 <Tab eventKey="prediction" title="Prediction">

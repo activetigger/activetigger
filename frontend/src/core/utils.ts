@@ -610,3 +610,12 @@ export function readProgress(val: unknown): { value: number | null; label: strin
   const n = Number(val);
   return { value: Number.isFinite(n) ? n : null, label: null };
 }
+
+// score slots hidden in the model evaluation: only the validation set (Train (eval) if none) or the test set
+export const skipScores = (mode: 'validation' | 'test', hasValid: boolean): string[] => {
+  const train = ['internalvalid_scores', 'train_scores'];
+  if (mode === 'test') return [...train, 'outofsample_scores', 'valid_scores'];
+  return hasValid
+    ? [...train, 'outofsample_scores', 'test_scores']
+    : [...train, 'valid_scores', 'test_scores'];
+};

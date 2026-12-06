@@ -5,13 +5,15 @@ import {
   useDeleteNerModel,
   useDeleteQuickModel,
   useModelInformations,
+  useStatistics,
 } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
-import { sortDatesAsStrings } from '../core/utils';
+import { skipScores, sortDatesAsStrings } from '../core/utils';
 import { MLStatisticsModel } from '../types';
 import { DisplayNerScores } from './DisplayNerScores';
 import { DisplayScoresMenu } from './DisplayScoresMenu';
 import { DisplayTrainingProcesses } from './DisplayTrainingProcesses';
+import { EvalScoresNote, EvaluationMode } from './EvalScoresNote';
 import { ModelsPillDisplay } from './ModelsPillDisplay';
 import { ValidateButtons } from './ValidateButton';
 
@@ -41,8 +43,11 @@ const NerSplitSelector: FC<{
   modelScores: Record<string, NerSplitBundle>;
   modelName: string;
   projectSlug: string | null;
-}> = ({ modelScores, modelName, projectSlug }) => {
-  const availableSlots = NER_SPLIT_LABELS.filter(({ slot }) => Boolean(modelScores[slot]));
+  skip?: string[];
+}> = ({ modelScores, modelName, projectSlug, skip }) => {
+  const availableSlots = NER_SPLIT_LABELS.filter(
+    ({ slot }) => Boolean(modelScores[slot]) && !skip?.includes(slot),
+  );
   const [slot, setSlot] = useState<string>(availableSlots[0]?.slot || 'train_scores');
   useEffect(() => {
     if (!modelScores[slot] && availableSlots.length > 0) setSlot(availableSlots[0].slot);
@@ -83,7 +88,7 @@ const NerSplitSelector: FC<{
   );
 };
 
-export const ModelEvaluation: FC = () => {
+export const ModelEvaluation: FC<{ mode?: EvaluationMode }> = ({ mode = 'validation' }) => {
   const { projectName: projectSlug } = useParams();
   const {
     appContext: { currentScheme, currentProject, isComputing },
@@ -94,6 +99,12 @@ export const ModelEvaluation: FC = () => {
       ? currentProject.schemes.available[currentScheme].kind || 'multiclass'
       : 'multiclass';
   const isNer = kindScheme === 'span';
+  const isTest = mode === 'test';
+  const evalDataset = isTest ? 'test' : 'valid';
+  const hasEvalSet = isTest ? currentProject?.params.test : currentProject?.params.valid;
+  const skip = skipScores(mode, !!currentProject?.params.valid);
+  const { statistics } = useStatistics(projectSlug || null, currentScheme || null);
+  const annotatedN = isTest ? statistics?.test_annotated_n : statistics?.valid_annotated_n;
 
   // quickmodel selector
   const availableQuickModels = useMemo(
@@ -141,6 +152,10 @@ export const ModelEvaluation: FC = () => {
     }
   }, [currentBertModel]);
 
+  // test scores stay hidden until asked for, for each model
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => setRevealed(false), [currentModel]);
+
   // reFetch when model or isComputing change
   useEffect(() => {
     if (currentBertModel) reFetchBertModelInformations();
@@ -148,6 +163,29 @@ export const ModelEvaluation: FC = () => {
   useEffect(() => {
     if (currentQuickModelName) reFetchQuickModelInformations();
   }, [currentQuickModelName, isComputing, reFetchQuickModelInformations, currentProject]);
+
+  // in test mode, what to show instead of the scores (null = show them)
+  const testGate = (hasTestScores: boolean) => {
+    if (!isTest || (hasTestScores && revealed)) return null;
+    if (!hasTestScores)
+      return (
+        <div className="text-muted my-3">
+          No test scores for this model yet. Compute predictions to get them.
+        </div>
+      );
+    return (
+      <button className="btn-secondary-action my-3" onClick={() => setRevealed(true)}>
+        Show test scores
+      </button>
+    );
+  };
+
+  if (isTest && !hasEvalSet)
+    return (
+      <div className="alert alert-info m-3">
+        No test set for this project. You can add one in the project settings.
+      </div>
+    );
 
   return (
     <div>
@@ -194,6 +232,13 @@ export const ModelEvaluation: FC = () => {
 
       <hr className="my-4" />
 
+      {!isTest && !hasEvalSet && (
+        <div className="explanations">
+          No validation set for this project: scores are computed on the annotated elements of the
+          train set not used for training (Train (eval)).
+        </div>
+      )}
+
       {quickModelInformations && currentModel && (
         <>
           <ValidateButtons
@@ -202,17 +247,30 @@ export const ModelEvaluation: FC = () => {
             id="compute-validate"
             style={{ margin: '8px 0px', color: 'white' }}
             batchInput={false}
+            existingPrediction={isTest && !!quickModelInformations.scores.test_scores}
           />
-
-          <DisplayScoresMenu
-            scores={quickModelInformations.scores as unknown as Record<string, MLStatisticsModel>}
-            modelName={currentQuickModelName || ''}
-            skip={['internalvalid_scores']}
-            projectSlug={projectSlug || null}
-            exclude_labels={
-              (quickModelInformations?.params?.exclude_labels as unknown as string[]) || []
-            }
-          />
+          {hasEvalSet && (
+            <EvalScoresNote
+              dataset={evalDataset}
+              scores={quickModelInformations.scores[`${evalDataset}_scores`] as MLStatisticsModel}
+              annotatedN={annotatedN}
+              checkCount={
+                !((quickModelInformations?.params?.exclude_labels as unknown as string[]) || [])
+                  .length
+              }
+            />
+          )}
+          {testGate(!!quickModelInformations.scores.test_scores) || (
+            <DisplayScoresMenu
+              scores={quickModelInformations.scores as unknown as Record<string, MLStatisticsModel>}
+              modelName={currentQuickModelName || ''}
+              skip={skip}
+              projectSlug={projectSlug || null}
+              exclude_labels={
+                (quickModelInformations?.params?.exclude_labels as unknown as string[]) || []
+              }
+            />
+          )}
         </>
       )}
 
@@ -223,30 +281,43 @@ export const ModelEvaluation: FC = () => {
             kind={isNer ? 'ner' : 'bert'}
             id="compute-validate"
             style={{ margin: '8px 0px', color: 'white' }}
+            existingPrediction={isTest && !!bertModelInformations.scores.test_scores}
           />
-          {isNer ? (
-            <NerSplitSelector
-              modelScores={
-                bertModelInformations.scores as unknown as Record<
-                  string,
-                  {
-                    training_kind?: string;
-                    exact?: MLStatisticsModel;
-                    partial?: MLStatisticsModel;
-                  } | null
-                >
-              }
-              modelName={currentBertModel || ''}
-              projectSlug={projectSlug || null}
-            />
-          ) : (
-            <DisplayScoresMenu
-              scores={bertModelInformations.scores as unknown as Record<string, MLStatisticsModel>}
-              modelName={currentQuickModelName || ''}
-              skip={['internalvalid_scores']}
-              projectSlug={projectSlug || null}
+          {hasEvalSet && (
+            <EvalScoresNote
+              dataset={evalDataset}
+              scores={bertModelInformations.scores[`${evalDataset}_scores`] as MLStatisticsModel}
+              annotatedN={annotatedN}
+              checkCount={!isNer}
             />
           )}
+          {testGate(!!bertModelInformations.scores.test_scores) ||
+            (isNer ? (
+              <NerSplitSelector
+                modelScores={
+                  bertModelInformations.scores as unknown as Record<
+                    string,
+                    {
+                      training_kind?: string;
+                      exact?: MLStatisticsModel;
+                      partial?: MLStatisticsModel;
+                    } | null
+                  >
+                }
+                modelName={currentBertModel || ''}
+                projectSlug={projectSlug || null}
+                skip={skip}
+              />
+            ) : (
+              <DisplayScoresMenu
+                scores={
+                  bertModelInformations.scores as unknown as Record<string, MLStatisticsModel>
+                }
+                modelName={currentBertModel || ''}
+                skip={skip}
+                projectSlug={projectSlug || null}
+              />
+            ))}
         </>
       )}
     </div>
