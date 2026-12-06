@@ -4,6 +4,7 @@ import { FC } from 'react';
 import { FaBookOpen, FaRegTrashAlt } from 'react-icons/fa';
 import { HiOutlineEye, HiOutlineViewGrid } from 'react-icons/hi';
 import { HiOutlineTableCells } from 'react-icons/hi2';
+import { LuPlus } from 'react-icons/lu';
 import { Link, useParams } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
 import { useAppContext } from '../../core/useAppContext';
@@ -125,7 +126,10 @@ const AnnotationHistoryTable: FC<{ items: ElementHistoryPoint[]; isImageKind?: b
   );
 };
 
-export const AnnotationHistoryList: FC<{ onShowCodebook: () => void }> = ({ onShowCodebook }) => {
+export const AnnotationHistoryList: FC<{
+  onShowCodebook: () => void;
+  onAddLabel?: () => void;
+}> = ({ onShowCodebook, onAddLabel }) => {
   const { appContext, setAppContext } = useAppContext();
   const { history, phase, currentProject, displayConfig } = appContext;
   const isImageKind = currentProject?.params.kind === 'image';
@@ -193,6 +197,11 @@ export const AnnotationHistoryList: FC<{ onShowCodebook: () => void }> = ({ onSh
         <button className="btn btn-link p-0" onClick={onShowCodebook} title="Show codebook">
           <FaBookOpen size={18} />
         </button>
+        {onAddLabel && (
+          <button className="btn btn-link p-0" onClick={onAddLabel} title="Add a new label (n)">
+            <LuPlus size={20} />
+          </button>
+        )}
       </div>
       {displayConfig.displayFormat === 'cards' ? (
         <div className="annotation-history">

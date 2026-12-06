@@ -35,6 +35,7 @@ export const ProjectModelPage: FC = () => {
       : 'models',
   );
   const [predictionModel, setPredictionModel] = useState<string | null>(null);
+  // only one model (quick or BERT/NER) is selected at a time in the Prediction tab
   const [quickPredictionModel, setQuickPredictionModel] = useState<string | null>(null);
   const isImage = currentProject?.params?.kind === 'image';
 
@@ -119,7 +120,10 @@ export const ProjectModelPage: FC = () => {
                           <ModelsPillDisplay
                             modelNames={availableQuickModels}
                             currentModelName={quickPredictionModel}
-                            setCurrentModelName={setQuickPredictionModel}
+                            setCurrentModelName={(name) => {
+                              setQuickPredictionModel(name);
+                              if (name) setPredictionModel(null);
+                            }}
                           />
                           {quickPredictionModel && (
                             <QuickModelPredict currentModel={quickPredictionModel} />
@@ -142,7 +146,10 @@ export const ProjectModelPage: FC = () => {
                         <ModelsPillDisplay
                           modelNames={availableBertModels}
                           currentModelName={predictionModel}
-                          setCurrentModelName={setPredictionModel}
+                          setCurrentModelName={(name) => {
+                            setPredictionModel(name);
+                            if (name) setQuickPredictionModel(null);
+                          }}
                         />
                         {predictionModel && (
                           <div className="mt-3">

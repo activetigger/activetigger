@@ -1,7 +1,7 @@
 import { CSSProperties, FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaBookOpen } from 'react-icons/fa';
 import { HiOutlineEyeOff } from 'react-icons/hi';
-import { LuRefreshCw } from 'react-icons/lu';
+import { LuPlus, LuRefreshCw } from 'react-icons/lu';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   useAddAnnotation,
@@ -26,6 +26,7 @@ import { ImageClassificationPanelImagexp } from './ImageClassificationPanelImage
 import { ImageGridAnnotationImagexp } from './ImageGridAnnotationImagexp';
 import { MulticlassInput } from './MulticlassInput';
 import { MultilabelInput } from './MultilabelInput';
+import { NewLabelModal } from './NewLabelModal';
 import { PromptsPanel } from './PromptsPanel';
 import { SelectActiveLearning } from './SelectActiveLearning';
 import { TextClassificationPanel } from './TextClassificationPanel';
@@ -440,6 +441,26 @@ export const AnnotationManagement: FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionConfig]);
 
+  // add a label to the scheme from the annotation panel (shortcut: n)
+  const canEditScheme = displayConfig.interfaceType !== 'annotator';
+  const [showNewLabel, setShowNewLabel] = useState<boolean>(false);
+  const otherModalOpen =
+    showCodebook || showDisplayConfig || showDisplayViz || showPromptsModal || activeMenu;
+  useEffect(() => {
+    if (!canEditScheme || showNewLabel || otherModalOpen) return;
+    const handler = (ev: KeyboardEvent) => {
+      // prevent shortkey to perturb the inputs
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ev.code === 'KeyN' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
+        setShowNewLabel(true);
+      }
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [canEditScheme, showNewLabel, otherModalOpen]);
+
   if (!projectName || !currentScheme) return;
 
   const numberAnnotated = history.filter(
@@ -574,7 +595,10 @@ export const AnnotationManagement: FC = () => {
 
       <div>
         {displayConfig.displayHistory ? (
-          <AnnotationHistoryList onShowCodebook={() => setShowCodebook(true)} />
+          <AnnotationHistoryList
+            onShowCodebook={() => setShowCodebook(true)}
+            onAddLabel={canEditScheme ? () => setShowNewLabel(true) : undefined}
+          />
         ) : (
           <div className="d-flex gap-2 align-items-center">
             <button
@@ -599,6 +623,15 @@ export const AnnotationManagement: FC = () => {
             >
               <FaBookOpen size={18} />
             </button>
+            {canEditScheme && (
+              <button
+                className="btn btn-link p-0"
+                onClick={() => setShowNewLabel(true)}
+                title="Add a new label (n)"
+              >
+                <LuPlus size={20} />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -719,7 +752,14 @@ export const AnnotationManagement: FC = () => {
         onHide={() => setShowCodebook(false)}
         projectSlug={projectName || null}
         currentScheme={currentScheme || null}
-        canEdit={displayConfig.interfaceType !== 'annotator'}
+        canEdit={canEditScheme}
+      />
+      <NewLabelModal
+        show={showNewLabel}
+        onHide={() => setShowNewLabel(false)}
+        projectSlug={projectName || null}
+        currentScheme={currentScheme || null}
+        availableLabels={availableLabels}
       />
       <Modal
         show={showPromptsModal}
