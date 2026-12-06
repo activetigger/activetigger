@@ -293,3 +293,32 @@ table {
   display: none;
   pointer-events: none;
 }
+// text input with a clear button on the right
+.at-clearable-input {
+  position: relative;
+  max-width: 45vw;
+
+  input {
+    width: 100%;
+    padding-right: 1.8rem;
+    background-image: none !important;
+  }
+
+  .at-clearable-input-clear {
+    position: absolute;
+    top: 50%;
+    right: 0.3rem;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    padding: 0.2rem;
+    border: none;
+    background: transparent;
+    color: $neutral-gray;
+    cursor: pointer;
+
+    &:hover {
+      color: inherit;
+    }
+  }
+}

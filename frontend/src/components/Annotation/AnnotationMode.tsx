@@ -3,7 +3,7 @@ import { ChangeEvent, Dispatch, FC, SetStateAction, useEffect, useMemo, useState
 import { FaMapMarkedAlt } from 'react-icons/fa';
 import { GiTigerHead } from 'react-icons/gi';
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi';
-import { LuMaximize, LuMessageSquare, LuRefreshCw } from 'react-icons/lu';
+import { LuMaximize, LuMessageSquare, LuRefreshCw, LuX } from 'react-icons/lu';
 import { MdDisplaySettings } from 'react-icons/md';
 import Select from 'react-select';
 import { Tooltip } from 'react-tooltip';
@@ -76,6 +76,9 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
       selectionConfig: { ...prev.selectionConfig, filter: filterDebounced },
     }));
   }, [filterDebounced, setAppContext]);
+  const [filterInput, setFilterInput] = useState(selectionConfig.filter ?? '');
+  const filterInvalid =
+    !!filterDebounced && !filterDebounced.startsWith('ID=') && !isValidRegex(filterDebounced);
 
   const statisticsDataset = useMemo(() => {
     if (phase === 'train') return `${statistics?.train_annotated_n}/${statistics?.train_set_n}`;
@@ -391,24 +394,35 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
               Filter by content
               <HiOutlineQuestionMarkCircle id="regex-tooltip" />
             </label>
-            <input
-              className={classNames(
-                'searchhelp',
-                filterDebounced &&
-                  !filterDebounced.startsWith('ID=') &&
-                  !isValidRegex(filterDebounced)
-                  ? 'is-invalid'
-                  : '',
+            <div className="at-clearable-input">
+              <input
+                className={classNames('searchhelp', filterInvalid ? 'is-invalid' : '')}
+                type="text"
+                id="select_regex"
+                placeholder="Enter a regex"
+                value={filterInput}
+                onChange={(e) => {
+                  setFilterInput(e.target.value);
+                  setFilter(e.target.value);
+                }}
+              />
+              {filterInput && (
+                <button
+                  type="button"
+                  className="at-clearable-input-clear"
+                  title="Clear filter"
+                  aria-label="Clear filter"
+                  onClick={() => {
+                    setFilterInput('');
+                    setFilter('');
+                    setFilter.flush();
+                  }}
+                >
+                  <LuX />
+                </button>
               )}
-              type="text"
-              id="select_regex"
-              placeholder="Enter a regex"
-              defaultValue={selectionConfig.filter}
-              onChange={(e) => {
-                setFilter(e.target.value);
-              }}
-            />
-            <div className="invalid-feedback">Regex not valid</div>
+            </div>
+            {filterInvalid && <div className="invalid-feedback d-block">Regex not valid</div>}
             <Tooltip anchorSelect="#regex-tooltip">
               e.g. regex use (?i) for case-insensitive. Use CONTEXT= or QUERY= for specific
               requests, ID= to search by id (e.g. ID=abc, ID=abc*, ID=a1,b2)
