@@ -7,18 +7,17 @@ import {
   useAddAnnotation,
   useGetElementById,
   useGetNextElementId,
-  useGetSchemeCodebook,
   useStatistics,
 } from '../../core/api';
 import { useAppContext } from '../../core/useAppContext';
 import { ElementOutModel, PromptsProjectStateModel, SelectionConfig } from '../../types';
 
-import MDEditor from '@uiw/react-md-editor';
 import classNames from 'classnames';
 import { Modal } from 'react-bootstrap';
 import { useNotifications } from '../../core/notifications';
 import { useAnnotationSessionHistory } from '../../core/useHistory';
 import { isValidRegex } from '../../core/utils';
+import { CodebookModal } from '../CodebookModal';
 import { TagDisplayParameters } from '../TagDisplayParameters';
 import { DisplayProjection } from '../vizualisation/DisplayProjection';
 import { AnnotationHistoryList } from './AnnotationHistoryList';
@@ -123,7 +122,6 @@ export const AnnotationManagement: FC = () => {
   const [showFocusMode, setShowFocusMode] = useState<boolean>(false);
   const [showCodebook, setShowCodebook] = useState<boolean>(false);
   const [showPromptsModal, setShowPromptsModal] = useState<boolean>(false);
-  const { codebook } = useGetSchemeCodebook(projectName || null, currentScheme || null);
   const [selectFirstModelTrained, setSelectFirstModelTrained] = useState<boolean>(false);
   const [authorizeRetraining, setAuthorizeRetraining] = useState<boolean>(false);
   const handleCloseViz = () => setShowDisplayViz(false);
@@ -576,7 +574,7 @@ export const AnnotationManagement: FC = () => {
 
       <div>
         {displayConfig.displayHistory ? (
-          <AnnotationHistoryList />
+          <AnnotationHistoryList onShowCodebook={() => setShowCodebook(true)} />
         ) : (
           <div className="d-flex gap-2 align-items-center">
             <button
@@ -716,14 +714,13 @@ export const AnnotationManagement: FC = () => {
           <TagDisplayParameters />
         </Modal.Body>
       </Modal>
-      <Modal show={showCodebook} onHide={() => setShowCodebook(false)} size="xl">
-        <Modal.Header closeButton>
-          <Modal.Title>Codebook</Modal.Title>
-        </Modal.Header>
-        <Modal.Body data-color-mode="light">
-          <MDEditor.Markdown source={codebook || ''} style={{ backgroundColor: 'transparent' }} />
-        </Modal.Body>
-      </Modal>
+      <CodebookModal
+        show={showCodebook}
+        onHide={() => setShowCodebook(false)}
+        projectSlug={projectName || null}
+        currentScheme={currentScheme || null}
+        canEdit={displayConfig.interfaceType !== 'annotator'}
+      />
       <Modal
         show={showPromptsModal}
         onHide={() => setShowPromptsModal(false)}

@@ -286,6 +286,7 @@ export const SelectActiveLearning: FC<SelectActiveLearningProps> = ({
                   </span>
                   <button
                     className="btn-secondary-action d-flex align-items-center gap-1"
+                    title="Stop using this model for active learning"
                     onClick={() => {
                       setActiveModel(null);
                     }}
@@ -307,7 +308,7 @@ export const SelectActiveLearning: FC<SelectActiveLearningProps> = ({
                     retrainQuickModel(activeModel.value);
                   }}
                 >
-                  <LuRefreshCw size={16} /> Retrain now
+                  <LuRefreshCw size={16} /> Retrain
                 </button>
                 <span>or auto-retrain every</span>
                 <input

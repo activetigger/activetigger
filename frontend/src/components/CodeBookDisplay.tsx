@@ -1,17 +1,11 @@
 import { FC, useEffect, useState } from 'react';
 
 import { marked } from 'marked';
-import {
-  useDeleteMessage,
-  useGetCodebookMessages,
-  useGetSchemeCodebook,
-  usePostSchemeCodebook,
-} from '../core/api';
+import { useDeleteMessage, useGetCodebookMessages, useGetSchemeCodebook } from '../core/api';
 
-import { CodebookManagement } from '../components/CodeBookManagement';
+import { CodebookModal } from './CodebookModal';
 
 import MDEditor from '@uiw/react-md-editor';
-import { Modal } from 'react-bootstrap';
 import { FaBookOpen, FaCloudDownloadAlt, FaRegTrashAlt } from 'react-icons/fa';
 import { MdDriveFileRenameOutline } from 'react-icons/md';
 
@@ -27,7 +21,7 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
   canEdit,
 }) => {
   // get codebook
-  const { codebook, time, reFetchCodebook } = useGetSchemeCodebook(
+  const { codebook, reFetchCodebook } = useGetSchemeCodebook(
     projectSlug || null,
     currentScheme || null,
   );
@@ -39,42 +33,14 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
     await deleteMessage(id);
     reFetchCodebookMessages();
   };
-  // hooks and states to modify the codebook
-  const { postCodebook } = usePostSchemeCodebook(projectSlug || null, currentScheme || null);
-  const [modifiedCodebook, setModifiedCodebook] = useState<string>('');
   const [showCodebookModal, setShowCodebookModal] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const hasChanges = modifiedCodebook !== (codebook || '');
-
-  const closeEditor = () => {
-    setShowCodebookModal(false);
-    setConfirmDiscard(false);
-  };
 
   // close the editor when scheme changes
   useEffect(() => {
-    closeEditor();
+    setShowCodebookModal(false);
   }, [currentScheme]);
 
-  const openEditor = () => {
-    setModifiedCodebook(codebook || '');
-    setConfirmDiscard(false);
-    setShowCodebookModal(true);
-  };
-
-  // closing without saving discards, after confirmation if there are changes
-  const requestClose = () => {
-    if (hasChanges) setConfirmDiscard(true);
-    else closeEditor();
-  };
-
-  const saveCodebook = async () => {
-    if (hasChanges) {
-      await postCodebook(modifiedCodebook, time || '');
-      reFetchCodebook();
-    }
-    closeEditor();
-  };
+  const openEditor = () => setShowCodebookModal(true);
 
   const openAsHTML = () => {
     const htmlContent = `
@@ -186,25 +152,15 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
         </div>
       </div>
 
-      <Modal show={showCodebookModal} onHide={requestClose} id="codebook-modal" size="xl">
-        <Modal.Header closeButton>
-          <Modal.Title>Edit your current codebook</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <CodebookManagement
-            content={modifiedCodebook}
-            setContent={(content) => {
-              setModifiedCodebook(content);
-              setConfirmDiscard(false);
-            }}
-            onSave={saveCodebook}
-            onCancel={requestClose}
-            confirmDiscard={confirmDiscard}
-            onDiscard={closeEditor}
-            onKeepEditing={() => setConfirmDiscard(false)}
-          />
-        </Modal.Body>
-      </Modal>
+      <CodebookModal
+        show={showCodebookModal}
+        onHide={() => setShowCodebookModal(false)}
+        projectSlug={projectSlug || null}
+        currentScheme={currentScheme || null}
+        canEdit={canEdit}
+        startInEdit
+        onSaved={reFetchCodebook}
+      />
     </>
   );
 };
