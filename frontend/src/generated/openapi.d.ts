@@ -1638,6 +1638,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/models/predict/element': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Predict Element
+     * @description Predict a single text with a bert model (synchronous)
+     */
+    post: operations['predict_element_models_predict_element_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/models/bert/train': {
     parameters: {
       query?: never;
@@ -2952,6 +2972,11 @@ export interface components {
        * Format: password
        */
       client_secret?: string | null;
+    };
+    /** Body_predict_element_models_predict_element_post */
+    Body_predict_element_models_predict_element_post: {
+      /** Text */
+      text: string;
     };
     /** Body_upload_chunk_upload_chunk_post */
     Body_upload_chunk_upload_chunk_post: {
@@ -4944,6 +4969,20 @@ export interface components {
       items: unknown[];
       /** Total */
       total: number;
+    };
+    /**
+     * ElementPredictionModel
+     * @description Prediction of a model on a single element
+     */
+    ElementPredictionModel: {
+      /** Prediction */
+      prediction: string[];
+      /** Probabilities */
+      probabilities: {
+        [key: string]: number | undefined;
+      };
+      /** Entropy */
+      entropy: number;
     };
     /**
      * TextDatasetModel
@@ -7794,6 +7833,85 @@ export interface operations {
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
         };
+      };
+    };
+  };
+  predict_element_models_predict_element_post: {
+    parameters: {
+      query: {
+        model_name: string;
+        scheme: string;
+        project_slug: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Body_predict_element_models_predict_element_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ElementPredictionModel'];
+        };
+      };
+      /** @description Invalid request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not enough rights */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Resource not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Resource already exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      /** @description Internal server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter,
+    Body,
     Depends,
     HTTPException,
     Query,
@@ -18,6 +19,7 @@ from activetigger.app.dependencies import (
 from activetigger.datamodels import (
     MODEL_NAME_PATTERN,
     BertModelModel,
+    ElementPredictionModel,
     ImageModelModel,
     ModelInformationsModel,
     NerModelModel,
@@ -26,7 +28,7 @@ from activetigger.datamodels import (
     TextDatasetModel,
     UserInDBModel,
 )
-from activetigger.errors import APIError, InvalidInputError
+from activetigger.errors import APIError, InvalidInputError, NotFoundError
 from activetigger.orchestrator import get_orchestrator
 from activetigger.project import Project
 from activetigger.uploads import get_upload_staging
@@ -346,6 +348,45 @@ def predict(
         except Exception as e:
             print(f"ERROR in /models/predict\n{e}\n\n")
             raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/models/predict/element", dependencies=[Depends(verified_user)])
+def predict_element(
+    project: Annotated[Project, Depends(get_project)],
+    current_user: Annotated[UserInDBModel, Depends(verified_user)],
+    model_name: ModelName,
+    scheme: str,
+    text: Annotated[str, Body(embed=True, min_length=1, max_length=100_000)],
+) -> ElementPredictionModel:
+    """
+    EXPERIMENTAL Predict a single text with a bert model (synchronous)
+    """
+    test_rights(ProjectAction.ADD, current_user.username, project.name)
+    if getattr(project.params, "kind", "text") == "image":
+        raise HTTPException(
+            status_code=400, detail="Single text prediction is not available for image projects"
+        )
+    try:
+        scheme_ = project.schemes.available().get(scheme)
+        if scheme_ is None:
+            raise NotFoundError(f"Scheme {scheme} does not exist")
+        if scheme_.kind not in ["multiclass", "multilabel"]:
+            raise InvalidInputError(
+                f"Prediction does not support this type of scheme (kind: {scheme_.kind})"
+            )
+        return project.languagemodels.predict_element(
+            project_slug=project.name,
+            name=model_name,
+            user=current_user.username,
+            text=text,
+            training_kind=scheme_.kind,
+            scheme_labels=scheme_.labels,
+        )
+    except (HTTPException, APIError, OverflowError):
+        raise
+    except Exception as e:
+        print(f"ERROR in /models/predict/element\n{e}\n\n")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/models/bert/train", dependencies=[Depends(verified_user)])

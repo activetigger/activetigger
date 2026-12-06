@@ -58,6 +58,8 @@ class PredictBertTaskInputs(TaskInputs[str]):
     path_train: Path | None = None
     path_valid: Path | None = None
     path_test: Path | None = None
+    # force the device (single element prediction runs on cpu)
+    device: Literal["cpu"] | None = None
     status: Literal["predicting"] = "predicting"
 
 
@@ -100,6 +102,7 @@ class PredictBertMultiClass:
         self.path_valid = inputs.path_valid
         self.path_test = inputs.path_test
         self.update_progress = update_progress
+        self.device = inputs.device
         # for external datasets, remember the original id column so the export
         # can use it instead of the project's internal col_id (issue #1033)
         self.external_id_col = (
@@ -387,7 +390,7 @@ class PredictBertMultiClass:
         id2label = model.config.id2label
 
         # select device
-        device = get_device()
+        device = torch.device(self.device) if self.device else get_device()
         print(f"Using {device} for prediction", flush=True)
         model.to(device)
         print(f"Model moved to {device}", flush=True)

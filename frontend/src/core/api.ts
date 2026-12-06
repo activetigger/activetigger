@@ -1918,6 +1918,28 @@ export function useComputeModelPrediction(projectSlug: string | null, batchSize:
 }
 
 /**
+ * Predict a single text with a model
+ */
+export function usePredictElement(projectSlug: string | null) {
+  const { notify } = useNotifications();
+  const predictElement = useCallback(
+    async (model_name: string, scheme: string, text: string) => {
+      if (!projectSlug) return null;
+      const res = await api.POST('/models/predict/element', {
+        params: { query: { project_slug: projectSlug, model_name, scheme } },
+        body: { text },
+      });
+      if (res.data && !res.error) return res.data;
+      notify({ type: 'error', message: formatApiError(res.error) });
+      return null;
+    },
+    [projectSlug, notify],
+  );
+
+  return { predictElement };
+}
+
+/**
  * Get file features
  */
 export function useGetFeaturesFile(projectSlug: string | null) {

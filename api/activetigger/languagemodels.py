@@ -10,6 +10,7 @@ from typing import Any, Literal, Tuple, cast
 import pandas as pd
 from fastapi.responses import FileResponse
 from pandas import DataFrame
+from task_manager.active_tigger_task import QueueName
 from task_manager.tasks.predict_bert_task import (
     PredictBertTask,
     PredictBertTaskInputs,
@@ -20,6 +21,7 @@ from task_manager.tasks.train_image_task import TrainImageTaskInputs
 import activetigger.functions as functions
 from activetigger.config import config
 from activetigger.datamodels import (
+    ElementPredictionModel,
     LanguageModelsProjectStateModel,
     LMComputing,
     LMComputingOutModel,
@@ -378,6 +380,56 @@ class LanguageModels:
 
         del df
         return self.task_registry.start_task(PredictBertTask.name, inputs)
+
+    def predict_element(
+        self,
+        project_slug: str,
+        name: str,
+        user: str,
+        text: str,
+        training_kind: str,
+        scheme_labels: list[str],
+    ) -> ElementPredictionModel:
+        """
+        Predict a single text and wait for the result (cpu queue, nothing kept on disk)
+        """
+        path_model = self.path.joinpath(name)
+        if not path_model.exists():
+            raise NotFoundError("The model does not exist")
+
+        # one-row dataframe read by the regular prediction task
+        uid = uuid.uuid4().hex
+        path_df = path_model.joinpath(f"predict_element_in_{uid}.parquet")
+        path_out = path_model.joinpath(f"predict_element_{uid}.parquet")
+        DataFrame({"text": [text]}).to_parquet(path_df)
+        inputs = PredictBertTaskInputs(
+            path=path_model,
+            user=user,
+            path_df=path_df,
+            project_slug=project_slug,
+            model_name=name,
+            dataset="element",
+            training_kind=training_kind,
+            scheme_labels=scheme_labels,
+            col_text="text",
+            file_name=path_out.name,
+            batch=1,
+            device="cpu",
+        )
+        try:
+            self.task_registry.run_task_sync(PredictBertTask.name, inputs, queue=QueueName.CPU)
+            row = pd.read_parquet(path_out).iloc[0]
+        finally:
+            path_df.unlink(missing_ok=True)
+            path_out.unlink(missing_ok=True)
+
+        # columns: labels, entropy, entropy-<label>, prediction, text
+        labels = list(row.index[: (len(row) - 3) // 2])
+        return ElementPredictionModel(
+            prediction=[label for label in str(row["prediction"]).split("|") if label],
+            probabilities={str(label): float(row[label]) for label in labels},
+            entropy=float(row["entropy"]),
+        )
 
     def rename(self, former_name: str, new_name: str) -> None:
         """

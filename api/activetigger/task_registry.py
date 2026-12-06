@@ -1,10 +1,11 @@
 import threading
 import time
 from datetime import datetime
-from typing import Iterator, cast
+from typing import Any, Iterator, cast
 
 from celery import chord, uuid
 from celery.contrib.abortable import AbortableAsyncResult, AbortableTask
+from celery.exceptions import TimeoutError as CeleryTimeoutError
 from celery.result import AsyncResult
 from celery.states import FAILURE, PENDING, SUCCESS
 from task_manager.active_tigger_task import (
@@ -26,6 +27,7 @@ from activetigger.datamodels import (
     TaskEndObserver,
     TaskProgressState,
 )
+from activetigger.errors import ServerBusyError
 from activetigger.monitoring import Monitoring
 from activetigger.tasks.task_manager_client import (
     celery_active_tasks,
@@ -159,6 +161,35 @@ class TaskRegistry:
             self.on_task_end(computing_task.id, "error")
             raise
         return task_id
+
+    def run_task_sync(
+        self,
+        task_name: TaskNames,
+        inputs: TaskInputs,
+        queue: QueueName | None = None,
+        timeout: int = 30,
+    ) -> Any:
+        """
+        EXPERIMENTAL Run a short task and wait for its result: not tracked, no callback
+        """
+        task_class = cast(ActiveTiggerTask, celery_app.tasks[task_name])
+        result = task_class.apply_async(
+            kwargs={"inputs": inputs.model_dump(mode="json")},
+            queue=queue or task_class.queue,
+            # dropped if no worker picked it in time
+            expires=timeout,
+        )
+        try:
+            output = result.get(timeout=timeout)
+        except CeleryTimeoutError:
+            # a revoked record is not restored at restart
+            celery_app.control.revoke(result.id, terminate=True)
+            raise ServerBusyError("Workers are busy, please try again later")
+        except Exception:
+            self._forget(result.id)
+            raise
+        self._forget(result.id)
+        return output
 
     def on_task_end(
         self,

@@ -1447,6 +1447,16 @@ class PromptModel(BaseModel):
     parameters: dict[str, Any]
 
 
+class ElementPredictionModel(BaseModel):
+    """
+    Prediction of a model on a single element
+    """
+
+    prediction: list[str]
+    probabilities: dict[str, float]
+    entropy: float
+
+
 class TextDatasetModel(BaseModel):
     """
     External dataset for prediction

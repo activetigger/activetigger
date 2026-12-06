@@ -81,6 +81,7 @@ export type GenerationModelApi = components['schemas']['GenerationModelApi'];
 export type ProjectUpdateModel = components['schemas']['ProjectUpdateModel'];
 
 export type TextDatasetModel = components['schemas']['TextDatasetModel'];
+export type ElementPredictionModel = components['schemas']['ElementPredictionModel'];
 
 export type MLStatisticsModel = components['schemas']['MLStatisticsModel'];
 

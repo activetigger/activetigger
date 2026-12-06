@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useComputeModelPrediction, useModelInformations } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
 import { DisplayTrainingProcesses } from './DisplayTrainingProcesses';
+import { PredictElement } from './PredictElement';
 import { ImportPredictionDataset } from './forms/ImportPredictionDataset';
 
 export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = ({
@@ -16,7 +17,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
   const [batchSize, setBatchSize] = useState<number>(32);
 
   const {
-    appContext: { currentScheme, currentProject: project, isComputing },
+    appContext: { currentScheme, currentProject: project, isComputing, developmentMode },
   } = useAppContext();
 
   // available labels from context
@@ -32,6 +33,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
 
   // display external form
   const [displayExternalForm, setDisplayExternalForm] = useState<boolean>(false);
+  const [displayElementForm, setDisplayElementForm] = useState<boolean>(false);
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
   // Look up the right manager's flags. NER models live under
   // `nermodels`; everything else under `languagemodels`.
@@ -57,6 +59,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
           <button
             className="btn-primary-action mt-4"
             onClick={() => {
+              setDisplayElementForm(false);
               setDisplayExternalForm(true);
             }}
             disabled={isComputing}
@@ -77,6 +80,17 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
             }}
           >
             Prediction on the entire dataset
+          </button>
+        )}
+        {model && developmentMode && kind === 'bert' && (
+          <button
+            className="btn-primary-action mt-4"
+            onClick={() => {
+              setDisplayExternalForm(false);
+              setDisplayElementForm(!displayElementForm);
+            }}
+          >
+            Test on a single text
           </button>
         )}
         {model && (
@@ -107,6 +121,13 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
         </div>
       )}
       <div>
+        {model && kind === 'bert' && displayElementForm && currentModel && currentScheme && (
+          <PredictElement
+            projectSlug={projectSlug || ''}
+            modelName={currentModel}
+            scheme={currentScheme}
+          />
+        )}
         {model && displayExternalForm && (
           <ImportPredictionDataset
             projectSlug={projectSlug || ''}
