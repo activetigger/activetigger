@@ -11,6 +11,7 @@ import { loadFile } from '../../core/utils';
 interface ImportPropos {
   projectName: string | null;
   currentScheme: string | null;
+  isImage?: boolean;
 }
 
 export interface DataSetAnnotations {
@@ -25,7 +26,11 @@ export interface DataType {
   filename: string;
 }
 
-export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme }) => {
+export const ImportAnnotations: FC<ImportPropos> = ({
+  projectName,
+  currentScheme,
+  isImage = false,
+}) => {
   const maxSizeMB = 100;
   const maxSize = maxSizeMB * 1024 * 1024; // 100 MB in bytes
   const { notify } = useNotifications();
@@ -105,6 +110,8 @@ export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme
             and test sets by unticking the option below), matched on their original id. Ids must be
             unique, otherwise the import fails. If elements are already labelled, this annotation
             will prevail. Labels missing from the scheme are created.
+            {isImage &&
+              ' For image projects, the id is the image filename (with or without extension or path).'}
           </div>
           <label htmlFor="csvFile">File to upload</label>
           <input className="form-control" id="csvFile" type="file" {...register('files')} />

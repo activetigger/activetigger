@@ -220,6 +220,7 @@ def post_annotation_file(
             annotationsdata=annotationsdata,
             file_path=staged_path,
             user=current_user.username,
+            filename_ids=getattr(project.params, "kind", "text") == "image",
         )
         get_orchestrator().log_action(
             current_user.username,

@@ -1,6 +1,6 @@
 import datetime
 from datetime import timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Tuple
 
 import pandas as pd
@@ -821,11 +821,16 @@ class Schemes:
             raise
 
     def add_file_annotations(
-        self, annotationsdata: AnnotationsDataModel, file_path: Path, user: str
+        self,
+        annotationsdata: AnnotationsDataModel,
+        file_path: Path,
+        user: str,
+        filename_ids: bool = False,
     ) -> AnnotationsImportOutModel:
         """
         Add annotations from an uploaded csv file, matched on the external id
         Train only by default, create labels if not exist
+        filename_ids (image projects): ids can also be filenames or paths
         """
         if annotationsdata.scheme not in self.available():
             raise NotFoundError("Scheme doesn't exist")
@@ -838,6 +843,12 @@ class Schemes:
 
         # ids must be unique in the file
         df[annotationsdata.col_id] = df[annotationsdata.col_id].astype(str)
+        if filename_ids:
+            # image ids are filename stems: unknown ids are reduced to their stem
+            known = set(self.data.index["id_external"].astype(str))
+            df[annotationsdata.col_id] = df[annotationsdata.col_id].map(
+                lambda s: s if s in known else PureWindowsPath(s).stem
+            )
         ids = df[annotationsdata.col_id]
         if ids.duplicated().any():
             duplicates = ids[ids.duplicated()].unique().tolist()
