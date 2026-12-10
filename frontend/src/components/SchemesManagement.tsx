@@ -108,7 +108,7 @@ export const SelectCurrentScheme: FC<{ username?: string | null }> = ({ username
       activeModel: null,
       selectionConfig: {
         ...selectionConfig,
-        mode: 'fixed',
+        mode: 'random',
       },
       history: [],
     }));

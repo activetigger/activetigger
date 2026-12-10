@@ -153,7 +153,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
       developmentMode,
     ]);
 
-  // reset selection mode to "fixed" when the active model is deactivated
+  // reset selection mode to "random" when the active model is deactivated
   // and the current mode requires a model (e.g. maxprob, active).
   // "prompt" is model-independent, so it survives deactivation.
   useEffect(() => {
@@ -164,7 +164,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
           ...prev,
           selectionConfig: {
             ...prev.selectionConfig,
-            mode: 'fixed',
+            mode: 'random',
             label_prob: undefined,
           },
         }));
@@ -173,7 +173,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
   }, [activeModel, selectionConfig.mode, project?.next.methods_min, setAppContext]);
 
   // If the user turns experimental mode off while "prompt" is the active
-  // selection mode, fall back to "fixed" — otherwise the dropdown shows an
+  // selection mode, fall back to "random" — otherwise the dropdown shows an
   // orphaned value that is no longer in its options list.
   useEffect(() => {
     if (!developmentMode && selectionConfig.mode === 'prompt') {
@@ -181,7 +181,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
         ...prev,
         selectionConfig: {
           ...prev.selectionConfig,
-          mode: 'fixed',
+          mode: 'random',
           prompt_id: undefined,
           similarity_range: undefined,
           label_prob: undefined,

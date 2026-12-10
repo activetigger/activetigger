@@ -58,7 +58,7 @@ const sanitizeSelectionConfig = (
   if (labelProbStale) {
     // maxprob requires a target label; active without a label falls back to entropy
     sanitized.label_prob = undefined;
-    if (config.mode === 'maxprob') sanitized.mode = 'fixed';
+    if (config.mode === 'maxprob') sanitized.mode = 'random';
   }
   return sanitized;
 };
