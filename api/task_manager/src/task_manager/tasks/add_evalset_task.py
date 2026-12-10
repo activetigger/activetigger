@@ -15,7 +15,7 @@ from task_manager.tasks.add_evalset import add_evalset, add_evalset_image
 class AddEvalsetTaskInputs(TaskInputs[str]):
     dataset: str
     path_project: Path
-    # pickled Index of every id already in the project
+    # pickled Series of every id already in the project (index: internal, values: external)
     index_path: Path
     # exactly one of the two payloads is set, by project kind
     evalset_data: EvalSetDataModel | None = None
@@ -61,13 +61,16 @@ def add_evalset_task(self: AddEvalsetTask, inputs: AddEvalsetTaskInputs) -> AddE
     # provisional file
     output_path = inputs.path_project.joinpath(f"eval_{inputs.dataset}_{self.request.id}.parquet")
     try:
-        index_all = pd.read_pickle(inputs.index_path)
+        ids_all = pd.read_pickle(inputs.index_path)
+        index_all = ids_all.index
+        external_all = set(ids_all.astype(str))
         if inputs.evalset_image is not None:
             n_rows, schemes_elements = add_evalset_image(
                 inputs.dataset,
                 inputs.evalset_image,
                 inputs.path_project,
                 index_all,
+                external_all,
                 output_path,
                 scheme=inputs.scheme,
                 is_aborted=self.is_aborted,
@@ -79,6 +82,7 @@ def add_evalset_task(self: AddEvalsetTask, inputs: AddEvalsetTaskInputs) -> AddE
                 inputs.evalset_data,
                 inputs.path_project,
                 index_all,
+                external_all,
                 output_path,
                 schemes=inputs.schemes,
                 is_aborted=self.is_aborted,

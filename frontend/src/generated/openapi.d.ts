@@ -2781,6 +2781,37 @@ export interface components {
       upload_id: string;
       /** Filename */
       filename?: string | null;
+      /**
+       * Train Only
+       * @default true
+       */
+      train_only: boolean;
+    };
+    /**
+     * AnnotationsImportOutModel
+     * @description Number of annotations imported per dataset
+     */
+    AnnotationsImportOutModel: {
+      /**
+       * Train
+       * @default 0
+       */
+      train: number;
+      /**
+       * Valid
+       * @default 0
+       */
+      valid: number;
+      /**
+       * Test
+       * @default 0
+       */
+      test: number;
+      /**
+       * Unmatched
+       * @default 0
+       */
+      unmatched: number;
     };
     /**
      * AuthActions
@@ -6440,7 +6471,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['AnnotationsImportOutModel'];
         };
       };
       /** @description Validation Error */

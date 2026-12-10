@@ -77,7 +77,11 @@ def create_user(
 
 
 def create_project(
-    client: TestClient, superuser_header: dict[str, str], project_name: str
+    client: TestClient,
+    superuser_header: dict[str, str],
+    project_name: str,
+    n_test: int = 0,
+    n_valid: int = 0,
 ) -> dict[str, str]:
     """
     Helper function to create a project and return the headers for that project.
@@ -96,8 +100,8 @@ def create_project(
         cols_context=[],
         cols_label=[],
         n_train=100,
-        n_test=0,
-        n_valid=0,
+        n_test=n_test,
+        n_valid=n_valid,
         language="en",
         clear_test=False,
         random_selection=True,

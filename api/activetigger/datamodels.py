@@ -118,6 +118,18 @@ class AnnotationsDataModel(BaseModel):
     scheme: str
     upload_id: str
     filename: str | None = None
+    train_only: bool = True  # False: train, valid and test
+
+
+class AnnotationsImportOutModel(BaseModel):
+    """
+    Number of annotations imported per dataset
+    """
+
+    train: int = 0
+    valid: int = 0
+    test: int = 0
+    unmatched: int = 0  # annotated rows of the file without element in the project
 
 
 class EvalSetDataModel(BaseModel):

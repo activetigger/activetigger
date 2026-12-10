@@ -74,11 +74,30 @@ def _read_evalset_file(
     return df
 
 
+def _check_external_ids(id_external: pd.Series, external_all: set[str]) -> None:
+    """
+    External ids must be unique across train, valid and test
+    """
+    duplicates = id_external[id_external.duplicated()].unique().tolist()
+    if duplicates:
+        raise Exception(
+            f"The ID column contains {len(duplicates)} duplicated values (e.g. {duplicates[:5]}). "
+            "Please choose a column with unique values."
+        )
+    overlapping = sorted(set(id_external).intersection(external_all))
+    if overlapping:
+        raise Exception(
+            f"{len(overlapping)} IDs already exist in the project (e.g. {overlapping[:5]}). "
+            "IDs must be unique across train, valid and test."
+        )
+
+
 def add_evalset(
     dataset: str,
     evalset: EvalSetDataModel,
     path_project: Path,
     index_all: pd.Index,
+    external_all: set[str],
     output_path: Path,
     schemes: dict[str, list[str]] | None = None,
     is_aborted: Callable[[], bool] | None = None,
@@ -123,8 +142,10 @@ def add_evalset(
             df["id"] = [str(i) for i in range(len(df))]
         else:
             df = df.rename(columns={evalset.col_id: "id"})
-        # deal with non-unique id
         df["id_external"] = df["id"].apply(str)
+        if evalset.col_id != "row_number":
+            _check_external_ids(df["id_external"], external_all)
+        # internal ids fall back to the row number if not unique once slugified
         if not ((df["id"].astype(str).apply(slugify)).nunique() == len(df)):
             df["id"] = [str(i) for i in range(len(df))]
             print("ID not unique, changed to default id")
@@ -141,6 +162,10 @@ def add_evalset(
                 f"{len(overlapping_ids)} IDs in the eval set already exist in the main dataset changed"
             )
         df["id"] = df["id"].apply(lambda x: f"imported-{str(x)}")
+        # no id column: the internal id is also the external one (as for the trainset)
+        if evalset.col_id == "row_number":
+            df["id_external"] = df["id"]
+            _check_external_ids(df["id_external"], external_all)
         df = df.set_index("id")
         # verify label columns before writing to parquet: each label must exist in its scheme
         for scheme_name, labels_series in scheme_label_series.items():
@@ -183,6 +208,7 @@ def add_evalset_image(
     evalset: EvalSetImageModel,
     path_project: Path,
     index_all: pd.Index,
+    external_all: set[str],
     output_path: Path,
     update_progress: UpdateProgressMethod,
     scheme: list[str] | None = None,
@@ -322,6 +348,7 @@ def add_evalset_image(
 
         # ID handling — mirror add_evalset (uniqueness + train-set collision)
         df["id_external"] = df["id"].apply(str)
+        _check_external_ids(df["id_external"], external_all)
         if not ((df["id"].astype(str).apply(slugify)).nunique() == len(df)):
             df["id"] = [str(i) for i in range(len(df))]
             print("ID not unique, changed to default id")

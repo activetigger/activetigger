@@ -3023,7 +3023,10 @@ export function useStopProcesses(projectSlug: string | null) {
 
 // what the annotations-import form provides: the API model with the csv
 // content in place of the upload_id the backend expects
-export type AnnotationsDataPayload = Omit<AnnotationsDataModel, 'upload_id'> & { csv: string };
+export type AnnotationsDataPayload = Omit<AnnotationsDataModel, 'upload_id' | 'train_only'> & {
+  csv: string;
+  train_only?: boolean;
+};
 
 /**
  * Post annotation file
@@ -3031,7 +3034,6 @@ export type AnnotationsDataPayload = Omit<AnnotationsDataModel, 'upload_id'> & {
  * by upload_id in the (small) JSON payload.
  */
 export function usePostAnnotationsFile(projectSlug: string | null) {
-  const { notify } = useNotifications();
   const { uploadChunked } = useChunkedUpload();
   const postAnnotationsFile = useCallback(
     async (annotationsset: AnnotationsDataPayload) => {
@@ -3046,10 +3048,11 @@ export function usePostAnnotationsFile(projectSlug: string | null) {
         },
         body: { ...omit(annotationsset, 'csv'), upload_id: uploadId },
       });
-      if (!res.error) notify({ type: 'success', message: 'Annotations set uploaded.' });
-      else throw new Error(formatApiError(res.error));
+      if (res.error) throw new Error(formatApiError(res.error));
+      // number of annotations imported per dataset
+      return res.data;
     },
-    [notify, projectSlug, uploadChunked],
+    [projectSlug, uploadChunked],
   );
   return postAnnotationsFile;
 }

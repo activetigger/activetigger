@@ -10,6 +10,7 @@ from sklearn.metrics import cohen_kappa_score
 from activetigger.data import Data
 from activetigger.datamodels import (
     AnnotationsDataModel,
+    AnnotationsImportOutModel,
     CodebookModel,
     CompareSchemesModel,
     ReconciliateElementInModel,
@@ -821,64 +822,77 @@ class Schemes:
 
     def add_file_annotations(
         self, annotationsdata: AnnotationsDataModel, file_path: Path, user: str
-    ) -> None:
+    ) -> AnnotationsImportOutModel:
         """
-        Add annotations from an uploaded csv file to the trainset
-        Create labels if not exist
+        Add annotations from an uploaded csv file, matched on the external id
+        Train only by default, create labels if not exist
         """
-        # check if the scheme exist
         if annotationsdata.scheme not in self.available():
             raise NotFoundError("Scheme doesn't exist")
-        else:
-            labels = self.available()[annotationsdata.scheme].labels
+        labels = self.available()[annotationsdata.scheme].labels
 
-        # convert the data, match the external index, drop empty
         df = pd.read_csv(file_path, sep=None, engine="python")
+        for column in [annotationsdata.col_id, annotationsdata.col_label]:
+            if column not in df.columns:
+                raise InvalidInputError(f"Column '{column}' is not in the file")
 
-        # test if the index is unique
+        # ids must be unique in the file
         df[annotationsdata.col_id] = df[annotationsdata.col_id].astype(str)
-        if len(set(df[annotationsdata.col_id])) != len(df):
-            raise Exception("Duplicate IDs after slugify in the column selected as ID")
+        ids = df[annotationsdata.col_id]
+        if ids.duplicated().any():
+            duplicates = ids[ids.duplicated()].unique().tolist()
+            raise InvalidInputError(
+                f"{len(duplicates)} duplicated IDs in the column selected as ID "
+                f"(e.g. {duplicates[:5]})"
+            )
 
-        # keep only id and label, and rename the label to avoid clashes with train columns
-        # (e.g. text, dataset, id_external) when the user re-imports an exported file
-        label_col = "__imported_label__"
-        df = df[[annotationsdata.col_id, annotationsdata.col_label]].rename(
-            columns={annotationsdata.col_label: label_col}
-        )
+        # and in the project (whole project, even to import only the train)
+        index = self.data.index[["dataset", "id_external"]].copy()
+        index["id_external"] = index["id_external"].astype(str)
+        if index["id_external"].duplicated().any():
+            duplicates = index[index["id_external"].duplicated(keep=False)]
+            examples = [
+                f"{i} ({', '.join(sorted(set(g)))})"
+                for i, g in list(duplicates.groupby("id_external")["dataset"])[:5]
+            ]
+            raise InvalidInputError(
+                f"{duplicates['id_external'].nunique()} external IDs are duplicated in the "
+                f"project (e.g. {'; '.join(examples)}): annotations cannot be imported"
+            )
+        if annotationsdata.train_only:
+            index = index[index["dataset"] == "train"]
 
-        # match to the internal index and keep only annotated
-        # (compare external ids as strings: the trainset may store numeric
-        # ids as int64 while the imported column was cast to str above)
-        df = df.set_index(annotationsdata.col_id)
-        col = self.data.train["id_external"].astype(str).map(df[label_col]).dropna().astype(str)
+        # match on the external id and keep only the annotated rows
+        file_labels = df.set_index(annotationsdata.col_id)[annotationsdata.col_label].dropna()
+        index["label"] = index["id_external"].map(file_labels)
+        matched = index.dropna(subset=["label"])
+        matched = matched.assign(label=matched["label"].astype(str))
 
         # if needed, create the labels in the scheme
-        for i in col.unique():
-            if i not in labels:
-                self.add_label(i, annotationsdata.scheme, user)
+        for label in matched["label"].unique():
+            if label not in labels:
+                self.add_label(label, annotationsdata.scheme, user)
 
-        # create the elements to add
-        elements = [
-            {"element_id": element_id, "annotation": label, "comment": ""}
-            for element_id, label in col.items()
-        ]
-
-        # add the new tags in batch
-        self.db_manager.projects_service.add_annotations(
-            dataset="train",
-            user_name=user,
-            project_slug=self.project_slug,
-            scheme=annotationsdata.scheme,
-            elements=elements,
-            selection="import",
-        )
-
-        if len(col) < len(df):
-            print(
-                f"Some elements annoted in the dataset where not added (index mismatch) or not in the trainset. \
-                    Number of elements added : {len(col)} (total annotated : {len(df)})"
+        # add the new tags in batch, dataset by dataset
+        counts = {}
+        for dataset, group in matched.groupby("dataset"):
+            self.db_manager.projects_service.add_annotations(
+                dataset=str(dataset),
+                user_name=user,
+                project_slug=self.project_slug,
+                scheme=annotationsdata.scheme,
+                elements=[
+                    {"element_id": element_id, "annotation": label, "comment": ""}
+                    for element_id, label in group["label"].items()
+                ],
+                selection="import",
             )
+            counts[str(dataset)] = len(group)
+
+        # the cached view of the scheme is outdated
+        self.cache.content.pop(annotationsdata.scheme, None)
+
+        return AnnotationsImportOutModel(**counts, unmatched=len(file_labels) - len(matched))
 
     def state(self) -> SchemesProjectStateModel:
         """

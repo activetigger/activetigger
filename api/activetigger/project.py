@@ -486,9 +486,9 @@ class Project:
             schemes_labels = {name: available_schemes[name].labels for name in evalset.cols_label}
             payload = {"evalset_data": evalset, "schemes": schemes_labels}
 
-        # the worker checks id collisions against every id already in the project
+        # the worker checks id collisions (internal and external) against every id in the project
         index_path = self.params.dir.joinpath(f"evalset_index_{uuid.uuid4().hex}.pkl")
-        index_path.write_bytes(pickle.dumps(self.data.get_full_id().index))
+        index_path.write_bytes(pickle.dumps(self.data.get_full_id()["id_external"]))
         try:
             task_inputs = AddEvalsetTaskInputs(
                 project_slug=project_slug,

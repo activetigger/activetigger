@@ -3,9 +3,9 @@ import { omit } from 'lodash';
 import { FC, useEffect, useState } from 'react';
 import DataTable from 'react-data-table-component';
 import { SubmitHandler, useForm, useWatch } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
 import { usePostAnnotationsFile } from '../../core/api';
 import { useNotifications } from '../../core/notifications';
+import { useAppContext } from '../../core/useAppContext';
 import { loadFile } from '../../core/utils';
 
 interface ImportPropos {
@@ -16,6 +16,7 @@ interface ImportPropos {
 export interface DataSetAnnotations {
   col_id: string;
   col_label: string;
+  train_only: boolean;
 }
 
 export interface DataType {
@@ -29,13 +30,15 @@ export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme
   const maxSize = maxSizeMB * 1024 * 1024; // 100 MB in bytes
   const { notify } = useNotifications();
   const postAnnotationsFile = usePostAnnotationsFile(projectName || null);
-  const navigate = useNavigate();
+  const {
+    appContext: { reFetchCurrentProject },
+  } = useAppContext();
 
   // form management
   const { register, control, handleSubmit, reset } = useForm<
     DataSetAnnotations & { files: FileList }
   >({
-    defaultValues: {},
+    defaultValues: { train_only: true },
   });
   const [data, setData] = useState<DataType | null>(null);
   const files = useWatch({ control, name: 'files' }); // watch the files entry
@@ -65,7 +68,7 @@ export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme
   const onSubmit: SubmitHandler<DataSetAnnotations & { files: FileList }> = async (formData) => {
     if (data) {
       const csv = stringify(data.data, { header: true, columns: data.headers.filter(Boolean) });
-      await postAnnotationsFile({
+      const counts = await postAnnotationsFile({
         ...omit(formData, 'files'),
         csv: csv,
         filename: data.filename,
@@ -73,11 +76,15 @@ export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme
       });
       setData(null);
       reset();
-      notify({
-        type: 'success',
-        message: 'Annotations imported successfully!',
-      });
-      navigate(0);
+      if (counts)
+        notify({
+          type: counts.unmatched > 0 ? 'warning' : 'success',
+          message:
+            `Annotations imported: ${counts.train} train, ${counts.valid} valid, ${counts.test} test.` +
+            (counts.unmatched > 0 ? ` ${counts.unmatched} ids not found in the project.` : ''),
+        });
+      // refresh the project (new labels) without reload, to keep the notification
+      if (reFetchCurrentProject) reFetchCurrentProject();
     }
   };
 
@@ -94,10 +101,10 @@ export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme
       <form onSubmit={handleSubmit(onSubmit)} className="row">
         <div className="col-lg-6">
           <div className="alert alert-warning">
-            You can import annotations for existing elements in the train set. Make sure to maintain
-            a consistent identification system of the elements. If elements are already labelled,
-            this annotation will prevail. Labels are not checked for existance.
-            {/* TODO: Axel: Precise what happens: are unexisting labels created? are they skipped? */}
+            You can import annotations for existing elements of the train set (or also of the valid
+            and test sets by unticking the option below), matched on their original id. Ids must be
+            unique, otherwise the import fails. If elements are already labelled, this annotation
+            will prevail. Labels missing from the scheme are created.
           </div>
           <label htmlFor="csvFile">File to upload</label>
           <input className="form-control" id="csvFile" type="file" {...register('files')} />
@@ -140,6 +147,18 @@ export const ImportAnnotations: FC<ImportPropos> = ({ projectName, currentScheme
                 <select id="col_label" disabled={data === null} {...register('col_label')}>
                   {columns}
                 </select>
+
+                <div className="form-check my-2">
+                  <input
+                    className="form-check-input"
+                    id="train_only"
+                    type="checkbox"
+                    {...register('train_only')}
+                  />
+                  <label className="form-check-label" htmlFor="train_only">
+                    Only import annotations for the train set
+                  </label>
+                </div>
 
                 <button type="submit" className="btn-submit">
                   Import annotations
