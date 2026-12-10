@@ -116,6 +116,18 @@ export const AnnotationManagement: FC = () => {
     >
   >({});
 
+  // overlay the selection-time metadata onto a freshly fetched element
+  const withSelectionMeta = useCallback((fetched: ElementOutModel): ElementOutModel => {
+    const meta = nextSelectionMeta.current[fetched.element_id];
+    if (!meta) return fetched;
+    return {
+      ...fetched,
+      selection: meta.selection ?? fetched.selection,
+      similarity: meta.similarity ?? fetched.similarity,
+      rank: meta.rank ?? fetched.rank,
+    };
+  }, []);
+
   const [showDisplayConfig, setShowDisplayConfig] = useState<boolean>(false);
   const [showDisplayViz, setShowDisplayViz] = useState<boolean>(false);
   // focus mode: render the annotation block alone in a fullscreen modal.
@@ -268,18 +280,7 @@ export const AnnotationManagement: FC = () => {
         getElementById(elementId, effectivePhase)
           .then((fetched) => {
             if (fetched) {
-              const meta = nextSelectionMeta.current[fetched.element_id];
-              if (meta) {
-                // overlay selection-time metadata coming from /elements/next
-                setElement({
-                  ...fetched,
-                  selection: meta.selection ?? fetched.selection,
-                  similarity: meta.similarity ?? fetched.similarity,
-                  rank: meta.rank ?? fetched.rank,
-                });
-              } else {
-                setElement(fetched);
-              }
+              setElement(withSelectionMeta(fetched));
             } else {
               navigate(`/projects/${projectName}/tag/noelement`);
               setElement(null);
@@ -304,6 +305,7 @@ export const AnnotationManagement: FC = () => {
     notify,
     element,
     imageGridActive,
+    withSelectionMeta,
   ]);
 
   // mark the moment the current element became visible to the user
@@ -333,7 +335,8 @@ export const AnnotationManagement: FC = () => {
             undefined,
             durationMs,
           );
-          setElement(newElement);
+          // keep rank/similarity displayed so the text doesn't jump
+          setElement(withSelectionMeta(newElement));
           // wait for 500ms before fetch new element to see new button state
           setTimeout(() => {
             navigate(`/projects/${projectName}/tag/`);
@@ -354,6 +357,7 @@ export const AnnotationManagement: FC = () => {
       setElement,
       effectivePhase,
       addElementInAnnotationSessionHistory,
+      withSelectionMeta,
     ],
   );
 
@@ -413,9 +417,9 @@ export const AnnotationManagement: FC = () => {
   const refetchElement = useCallback(async () => {
     if (elementId) {
       const newElement = await getElementById(elementId, effectivePhase);
-      if (newElement) setElement(newElement);
+      if (newElement) setElement(withSelectionMeta(newElement));
     }
-  }, [setElement, getElementById, elementId, effectivePhase]);
+  }, [setElement, getElementById, elementId, effectivePhase, withSelectionMeta]);
 
   useEffect(() => {
     refetchElement();
