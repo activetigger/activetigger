@@ -682,14 +682,16 @@ export const ProjectCreationForm: FC = () => {
                     for further explanations
                   </div>
                   <label htmlFor="col_split">
-                    Split by existing column{' '}
+                    Split dataset by existing column{' '}
                     <a className="col_split_info">
                       <HiOutlineQuestionMarkCircle />
                     </a>
                     <Tooltip anchorSelect=".col_split_info" place="top">
                       Use a column whose values are "train", "valid", or "test" to assign rows.
                       <br />
-                      Other values (including NA) are ignored. Disables the other split options.
+                      Rows with any other value, or an empty value, are left out of the three sets.
+                      <br />
+                      Disables the other split options.
                     </Tooltip>
                   </label>
                   <Controller
@@ -733,7 +735,7 @@ export const ProjectCreationForm: FC = () => {
                       {...register('force_label')}
                     />
                     <label htmlFor="force_label">
-                      Prioritize rows with a label{' '}
+                      Prioritize rows with a label in train set{' '}
                       <a className="force_labelinfo">
                         <HiOutlineQuestionMarkCircle />
                       </a>

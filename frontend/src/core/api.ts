@@ -3046,7 +3046,11 @@ export function usePostAnnotationsFile(projectSlug: string | null) {
         params: {
           query: { project_slug: projectSlug },
         },
-        body: { ...omit(annotationsset, 'csv'), upload_id: uploadId },
+        body: {
+          ...omit(annotationsset, 'csv'),
+          train_only: annotationsset.train_only ?? true,
+          upload_id: uploadId,
+        },
       });
       if (res.error) throw new Error(formatApiError(res.error));
       // number of annotations imported per dataset
