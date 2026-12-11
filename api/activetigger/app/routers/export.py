@@ -117,8 +117,8 @@ def export_prediction(
     """
     Export prediction file (parquet/csv/xlsx). `kind` selects which manager
     owns the file: BERT classifications under `languagemodels`, NER span
-    predictions under `nermodels`, quickmodel predictions on the whole
-    dataset under `quickmodels`. `labels` keeps only rows predicted with
+    predictions under `nermodels`, image classifications under `imagemodels`,
+    quickmodel predictions on the whole dataset under `quickmodels`. `labels` keeps only rows predicted with
     one of these labels (classification only).
     """
     test_rights(ProjectAction.EXPORT_DATA, current_user.username, project.name)
@@ -137,6 +137,18 @@ def export_prediction(
                 file_name=f"predict_{dataset}.parquet",
                 format=format,
                 col_id=project.params.col_id,
+            )
+        if kind == "image":
+            if project.imagemodels is None:
+                raise HTTPException(
+                    status_code=400, detail="Image models are not available for this project"
+                )
+            return project.imagemodels.export_prediction(
+                name=name,
+                file_name=f"predict_{dataset}.parquet",
+                format=format,
+                col_id=project.params.col_id,
+                labels=labels,
             )
         if kind == "quick":
             return project.quickmodels.export_prediction_file(

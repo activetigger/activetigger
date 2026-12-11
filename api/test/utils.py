@@ -60,7 +60,7 @@ def create_user(
     data = NewUserModel(
         username=username,
         password="l3tm31n!",
-        contact="activetigger@yopmail.com",
+        contact=f"{username}@yopmail.com",
         status="active",
     )
     client.post("/api/users/create", json=data.model_dump(), headers=superuser_header)

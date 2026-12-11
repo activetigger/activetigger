@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pandas as pd
@@ -8,9 +9,9 @@ from activetigger.datamodels import AnnotationsDataModel
 from activetigger.schemes import Schemes
 
 
-def _schemes() -> Schemes:
+def _schemes() -> Any:
     """Schemes with stubbed storage: ids are filename stems, as in image projects"""
-    schemes = Schemes.__new__(Schemes)
+    schemes = cast(Any, Schemes.__new__(Schemes))
     schemes.project_slug = "p"
     schemes.data = SimpleNamespace(
         index=pd.DataFrame(
@@ -23,12 +24,12 @@ def _schemes() -> Schemes:
     )
     schemes.db_manager = MagicMock()
     schemes.cache = SimpleNamespace(content={})
-    schemes.available = lambda: {"s": SimpleNamespace(labels=["a"])}  # type: ignore[method-assign]
-    schemes.add_label = MagicMock()  # type: ignore[method-assign]
+    schemes.available = lambda: {"s": SimpleNamespace(labels=["a"])}
+    schemes.add_label = MagicMock()
     return schemes
 
 
-def _import(schemes: Schemes, tmp_path: Path, filename_ids: bool):
+def _import(schemes: Any, tmp_path: Path, filename_ids: bool):
     path = tmp_path / "annotations.csv"
     path.write_text(
         "id,label\ncat_01.jpg,a\ndog.v2,a\nfolder/sub/bird.PNG,a\nC:\\imgs\\fish.png,a\nunknown.jpg,a\n"

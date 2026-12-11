@@ -50,10 +50,13 @@ export const ProjectExportPage: FC = () => {
       ? project.schemes.available[currentScheme].kind || 'multiclass'
       : 'multiclass';
   const isNer = kindScheme === 'span';
-  const exportKind = isNer ? 'ner' : 'bert';
+  const isImage = project?.params?.kind === 'image';
+  const exportKind = isNer ? 'ner' : isImage ? 'image' : 'bert';
   const modelAvailabilityMap = isNer
     ? project?.nermodels?.available
-    : project?.languagemodels?.available;
+    : isImage
+      ? project?.imagemodels?.available
+      : project?.languagemodels?.available;
 
   // Advanced setting: restrict complete-dataset prediction exports to
   // rows predicted with one of these labels (classification schemes only)
@@ -416,7 +419,9 @@ export const ProjectExportPage: FC = () => {
             )}
 
             <section className="mt-4">
-              <h5 className="fw-semibold">{isNer ? 'NER models' : 'BERT models'}</h5>
+              <h5 className="fw-semibold">
+                {isNer ? 'NER models' : isImage ? 'Image models' : 'BERT models'}
+              </h5>
               <hr className="mt-1" />
               {availableModels.length === 0 ? (
                 <div className="text-muted small">No models available for the current scheme.</div>
@@ -480,9 +485,11 @@ export const ProjectExportPage: FC = () => {
                         )}
                       </button>
                     )}
-                    <button className="btn-secondary-action" onClick={() => getModelFile(model)}>
-                      Export fine-tuned model
-                    </button>
+                    {!isImage && (
+                      <button className="btn-secondary-action" onClick={() => getModelFile(model)}>
+                        Export fine-tuned model
+                      </button>
+                    )}
                   </div>
                   {predictionLoading === 'all' && (
                     <div className="text-muted small mt-2">
@@ -619,7 +626,8 @@ export const ProjectExportPage: FC = () => {
                     {exportLabels.length > 0 && (
                       <div className="text-muted small mt-1">
                         Only elements predicted as {exportLabels.join(', ')} will be exported
-                        (quickmodel and BERT complete dataset exports).
+                        (quickmodel and {isImage ? 'image model' : 'BERT'} complete dataset
+                        exports).
                       </div>
                     )}
                   </div>

@@ -35,17 +35,20 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
   const [displayExternalForm, setDisplayExternalForm] = useState<boolean>(false);
   const [displayElementForm, setDisplayElementForm] = useState<boolean>(false);
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
-  // Look up the right manager's flags. NER models live under
-  // `nermodels`; everything else under `languagemodels`.
-  const availabilityMap =
-    kind === 'ner' ? project?.nermodels?.available : project?.languagemodels?.available;
+  // Look up the right manager's flags (ner / image / bert)
+  const manager =
+    kind === 'ner'
+      ? project?.nermodels
+      : kind === 'image'
+        ? project?.imagemodels
+        : project?.languagemodels;
+  const availabilityMap = manager?.available;
   const modelStatus =
     (currentScheme && currentModel && availabilityMap?.[currentScheme]?.[currentModel]) || null;
   const availablePredictionAll = Boolean(modelStatus?.['predicted_all']);
   const availablePredictionExternal = Boolean(modelStatus?.['predicted_external']);
   // Polling source for the in-progress prediction badge — same split.
-  const trainingMap =
-    kind === 'ner' ? project?.nermodels?.training : project?.languagemodels?.training;
+  const trainingMap = manager?.training;
 
   const launchWholeDatasetPrediction = () => {
     setDisplayExternalForm(false);
@@ -55,7 +58,8 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
   return (
     <div>
       <div className="horizontal align-items-center">
-        {model && (
+        {/* no external dataset prediction for image models */}
+        {model && kind !== 'image' && (
           <button
             className="btn-primary-action mt-4"
             onClick={() => {
@@ -143,7 +147,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
           processes={trainingMap}
           processStatus="predicting"
           displayStopButton={isComputing}
-          stopKind={kind === 'ner' ? 'ner' : 'bert'}
+          stopKind={kind === 'ner' ? 'ner' : kind === 'image' ? 'image' : 'bert'}
         />
       </div>
       <Modal show={showOverwriteConfirm} onHide={() => setShowOverwriteConfirm(false)} centered>

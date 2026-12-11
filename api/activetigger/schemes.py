@@ -847,7 +847,7 @@ class Schemes:
             # image ids are filename stems: unknown ids are reduced to their stem
             known = set(self.data.index["id_external"].astype(str))
             df[annotationsdata.col_id] = df[annotationsdata.col_id].map(
-                lambda s: s if s in known else PureWindowsPath(s).stem
+                lambda s: s if s in known else PureWindowsPath(str(s)).stem
             )
         ids = df[annotationsdata.col_id]
         if ids.duplicated().any():

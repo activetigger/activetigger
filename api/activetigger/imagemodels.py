@@ -381,9 +381,10 @@ class ImageModels:
         file_name: str = "predict.parquet",
         format: str = "parquet",
         col_id: str | None = None,
+        labels: list[str] | None = None,
     ) -> FileResponse:
         """
-        Export prediction
+        Export prediction, optionally restricted to rows predicted with one of `labels`
         """
         path = self.path.joinpath(name).joinpath(file_name)
         if not path.exists():
@@ -392,25 +393,21 @@ class ImageModels:
             )
         if format not in ("parquet", "csv", "xlsx"):
             raise Exception("Format not supported")
-        if format == "parquet":
-            return FileResponse(path=path, filename=file_name)
 
-        ext = "csv" if format == "csv" else "xlsx"
-        out_name = f"{file_name}.{ext}"
-        out_path = self.path.joinpath(name).joinpath(out_name)
-        if not out_path.exists() or out_path.stat().st_mtime < path.stat().st_mtime:
-            df = pd.read_parquet(path)
-            target_col = None
-            if col_id is not None:
-                target_col = col_id.removeprefix("dataset_")
-            if target_col is not None and "id_external" in df.columns:
-                df.rename(columns={"id_external": target_col}, inplace=True)
-                df = df[[target_col] + [c for c in df.columns if c != target_col]]
-            if format == "csv":
-                df.to_csv(out_path, index=False)
-            else:
-                df.to_excel(out_path, index=False)
-        return FileResponse(path=out_path, filename=out_name)
+        df = pd.read_parquet(path)
+        # the text column holds the server path of the image: export the file name only
+        if "text" in df.columns:
+            df["text"] = df["text"].map(lambda p: Path(str(p)).name)
+            df.rename(columns={"text": "image"}, inplace=True)
+        if col_id is not None and "id_external" in df.columns:
+            target_col = col_id.removeprefix("dataset_")
+            df.rename(columns={"id_external": target_col}, inplace=True)
+            df = df[[target_col] + [c for c in df.columns if c != target_col]]
+        if labels:
+            df = functions.filter_prediction_labels(df, labels)
+        return functions.serve_temp_export(
+            df, format, f"{Path(file_name).stem}.{format}", self.path.joinpath(name)
+        )
 
     def export_image(self, name: str) -> StaticFileModel:
         """
