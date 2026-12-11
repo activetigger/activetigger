@@ -1339,6 +1339,7 @@ class Project:
                 self.params.project_slug
             ),
             users=self.users.state(self.params.project_slug),
+            n_available=self.data.n_available,
         )
         self._state_cache = result
         self._state_cache_time = now
@@ -1766,6 +1767,13 @@ class Project:
             raise ValueError("No directory for project")
         if self.data.train is None:
             raise ValueError("No train data for project")
+
+        # the worker samples the new elements in what is left of the corpus
+        n_available = self.data.n_available
+        if update.add_n_train and n_available is not None and update.add_n_train > n_available:
+            raise InvalidInputError(
+                f"Only {n_available} elements of the corpus can still be added to the trainset"
+            )
 
         # update the name
         if update.project_name and update.project_name != self.params.project_name:

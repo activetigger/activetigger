@@ -38,6 +38,13 @@ from activetigger.datamodels import GpuInformationModel, MLStatisticsModel
 from activetigger.errors import InvalidInputError, NotFoundError
 
 
+def normalize_project_name(name: str) -> str:
+    """
+    Form under which two project names are considered the same
+    """
+    return " ".join(name.split()).casefold()
+
+
 def slugify(text: str, way: str = "file") -> str:
     """
     Convert a string to a slug format

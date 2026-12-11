@@ -56,6 +56,7 @@ class Data:
         self.index = DataFrame()
         self.valid = None
         self.test = None
+        self.n_available: int | None = None
         self.load_dataset("all")
 
     @staticmethod
@@ -125,6 +126,18 @@ class Data:
 
         # update the general index of annotable
         self.index = self.get_index()
+        self.n_available = self.count_available()
+
+    def count_available(self) -> int | None:
+        """
+        Rows of the full corpus in no dataset (they can still be added to the trainset)
+        """
+        try:
+            all_index = pd.read_parquet(self.path_data_all, columns=[]).index
+        except Exception as e:
+            print(f"Could not count the available elements: {e}")
+            return None
+        return int((~all_index.isin(self.index.index)).sum())
 
     def get_index(self) -> DataFrame:
         """

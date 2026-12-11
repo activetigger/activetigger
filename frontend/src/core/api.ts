@@ -3318,13 +3318,12 @@ export function useGetPromptSimilarityFile(projectSlug: string | null) {
  */
 export function useProjectNameAvailable() {
   const testProjectName = useCallback(async (project_name: string) => {
-    const res = await api.GET('/projects/status', {
+    const res = await api.GET('/projects/name/available', {
       params: {
         query: { project_name: project_name },
       },
     });
-    if (res.data) return res.data === 'not existing' ? true : false;
-    else return false;
+    return res.data === true;
   }, []);
   return testProjectName;
 }

@@ -224,7 +224,10 @@ export const ProjectCreationForm: FC = () => {
       // test if the project name is available
       const available = await availableProjectName(formData.project_name);
       if (!available) {
-        notify({ type: 'error', message: 'Project name already taken. Enter a new one.' });
+        notify({
+          type: 'error',
+          message: 'You already have a project with this name. Enter a new one.',
+        });
         return;
       }
 
@@ -383,7 +386,7 @@ export const ProjectCreationForm: FC = () => {
           <label htmlFor="project_name">Project name</label>
           <input
             id="project_name"
-            placeholder="Name of the project (need to be unique in the system)"
+            placeholder="Name of the project (must differ from your other projects)"
             type="text"
             disabled={creatingProject}
             {...register('project_name')}

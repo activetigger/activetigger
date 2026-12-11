@@ -42,11 +42,8 @@ def copy_existing_data(
 
     orchestrator = get_orchestrator()
 
-    # check if the project does not already exist
-    if orchestrator.exists(project_name):
-        raise HTTPException(
-            status_code=409, detail="Project already exists, please choose another name"
-        )
+    # the name must be free for this user before touching the filesystem
+    orchestrator.check_project_name(project_name, current_user.username)
 
     # Validate the source. `source_project` is user-supplied and used in a path,
     # so reduce it to a basename and require it to refer to a real, authorized
@@ -68,13 +65,15 @@ def copy_existing_data(
         source_path = Path(orchestrator.path) / source_name / config.data_all
 
     # folder of the project to be created, held for as long as the copy takes
-    project_path = orchestrator.claim_project_dir(project_name, ttl=float("inf"))
+    project_path = orchestrator.claim_project_dir(
+        project_name, current_user.username, ttl=float("inf")
+    )
     try:
         # copy the full dataset
         shutil.copyfile(source_path, project_path.joinpath(config.data_all))
     except Exception as e:
         shutil.rmtree(project_path, ignore_errors=True)
-        orchestrator.release_project_name(project_name)
+        orchestrator.release_project_name(project_path.name)
         raise HTTPException(status_code=500, detail=str(e)) from e
-    # the name stays reserved for /projects/new
-    orchestrator.expire_project_name(project_name)
+    # the slug stays reserved for /projects/new
+    orchestrator.expire_project_name(project_path.name)

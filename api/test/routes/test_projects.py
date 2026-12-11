@@ -7,7 +7,6 @@ from task_manager.task_input import TaskInputs
 
 from activetigger import task_registry
 from activetigger.datamodels import ProjectBaseModel, TaskComputing
-from activetigger.errors import AlreadyExistsError
 from activetigger.orchestrator import get_orchestrator
 from test.utils import create_project, delete_project, upload_staged
 
@@ -116,11 +115,11 @@ def test_delete_project_with_a_running_task(
 
 
 @pytest.mark.parametrize("kind", ["create_project", "duplicate_project"])
-def test_name_of_a_project_being_created_is_refused(client: TestClient, kind) -> None:
-    """A second creation on the same name would clean the first one when it fails"""
+def test_slug_of_a_project_being_created_is_not_reused(client: TestClient, kind) -> None:
+    """A second creation on the same slug would clean the first one when it fails"""
     orchestrator = get_orchestrator()
     project_slug = f"test-in-creation-{int(time.time())}"
-    assert orchestrator.check_project_name(project_slug) == project_slug
+    assert orchestrator._free_slug(project_slug) == project_slug
 
     registry = orchestrator.task_registry
     registry._computing_tasks["creating"] = TaskComputing(
@@ -132,7 +131,44 @@ def test_name_of_a_project_being_created_is_refused(client: TestClient, kind) ->
         inputs=TaskInputs(project_slug=project_slug, user="root"),
     )
     try:
-        with pytest.raises(AlreadyExistsError):
-            orchestrator.check_project_name(project_slug)
+        assert orchestrator._free_slug(project_slug) == f"{project_slug}-2"
     finally:
         del registry._computing_tasks["creating"]
+
+
+def test_renamed_project_frees_its_name_not_its_slug(
+    client: TestClient, superuser_headers: dict[str, str]
+) -> None:
+    """Issue #1159: the slug is persistent, a new project on the same name gets a number"""
+    name = f"Test-rename-{int(time.time())}"
+    first = create_project(client, superuser_headers, name)
+    slug = first["project_slug"]
+
+    # same name for the same user: refused
+    available = client.get(
+        f"/api/projects/name/available?project_name={name}", headers=superuser_headers
+    )
+    assert available.json() is False
+
+    # another project of the user already has the new name: refused
+    other = create_project(client, superuser_headers, f"{name}-other")
+    r = client.post(
+        f"/api/projects/update?project_slug={slug}",
+        json={"project_name": f"{name}-other"},
+        headers=superuser_headers,
+    )
+    assert r.status_code == 409, r.text
+
+    r = client.post(
+        f"/api/projects/update?project_slug={slug}",
+        json={"project_name": f"{name}-renamed"},
+        headers=superuser_headers,
+    )
+    assert r.status_code == 200, r.text
+
+    # the name is free again, the slug is numbered
+    second = create_project(client, superuser_headers, name)
+    assert second["project_slug"] == f"{slug}-2"
+
+    for p in (first, other, second):
+        delete_project(client, superuser_headers, p["project_slug"])

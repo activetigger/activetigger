@@ -489,6 +489,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/projects/name/available': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Project Name Available
+     * @description Test if the user can give this name to a new project
+     *     (the name must be valid and not used by another of their projects)
+     */
+    get: operations['project_name_available_projects_name_available_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/projects/status': {
     parameters: {
       query?: never;
@@ -4535,6 +4556,8 @@ export interface components {
       memory?: number | null;
       /** Last Activity */
       last_activity?: string | null;
+      /** N Available */
+      n_available?: number | null;
     };
     /** ProjectSummaryModel */
     ProjectSummaryModel: {
@@ -5945,6 +5968,37 @@ export interface operations {
         };
         content: {
           'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  project_name_available_projects_name_available_get: {
+    parameters: {
+      query: {
+        project_name: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': boolean;
         };
       };
       /** @description Validation Error */

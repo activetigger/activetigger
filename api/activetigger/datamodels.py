@@ -1237,6 +1237,8 @@ class ProjectStateModel(BaseModel):
     errors: list[list]
     memory: float | None = None
     last_activity: str | None = None
+    # rows of the corpus in no dataset, that can be added to the trainset
+    n_available: int | None = None
 
 
 class ProjectDescriptionModel(BaseModel):

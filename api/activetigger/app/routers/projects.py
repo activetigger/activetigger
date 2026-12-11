@@ -172,17 +172,24 @@ def new_project(
     if len(orchestrator.task_registry.project_creation_ongoing_computing_tasks()) >= 3:
         time.sleep(random.randint(1, 4))
 
-    # /files/copy/project claimed the name for a creation without upload
-    name_claimed = project.upload_id is None
+    # slug of the folder claimed for this creation (numbered if already taken)
+    project_slug: str | None = None
     try:
+        # /files/copy/project claimed the folder for a creation without upload
+        if project.upload_id is None:
+            project_slug = orchestrator.claimed_project_slug(
+                project.project_name, current_user.username
+            )
         # place the staged data file in the new project folder; the claim
         # guards against two concurrent creations of the same name
-        if project.upload_id is not None:
+        else:
             allowed = (
                 _ALLOWED_IMAGE_EXTENSIONS if project.kind == "image" else _ALLOWED_DATA_EXTENSIONS
             )
-            project_path = orchestrator.claim_project_dir(project.project_name)
-            name_claimed = True
+            project_path = orchestrator.claim_project_dir(
+                project.project_name, current_user.username
+            )
+            project_slug = project_path.name
             try:
                 target = get_upload_staging().move_to(
                     current_user.username, project.upload_id, project_path, allowed
@@ -192,9 +199,10 @@ def new_project(
                 raise
             project.filename = target.name
 
-        project_slug = orchestrator.starting_project_creation(
+        orchestrator.starting_project_creation(
             project=project,
             username=current_user.username,
+            project_slug=project_slug,
         )
         orchestrator.log_action(
             current_user.username, f"START CREATING PROJECT: {project_slug}", project_slug
@@ -203,12 +211,13 @@ def new_project(
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:
-        orchestrator.clean_unfinished_project(project_name=project.project_name)
+        if project_slug is not None:
+            orchestrator.clean_unfinished_project(project_slug)
         raise HTTPException(status_code=500, detail=str(e))
     finally:
-        # the creation task holds the name from here, or nothing does
-        if name_claimed:
-            orchestrator.release_project_name(project.project_name)
+        # the creation task holds the slug from here, or nothing does
+        if project_slug is not None:
+            orchestrator.release_project_name(project_slug)
 
 
 @router.post(
@@ -231,6 +240,11 @@ def update_project(
     test_rights(ProjectAction.UPDATE, current_user.username, project.project_slug)
     try:
         orchestrator = get_orchestrator()
+        # the slug (and URL) is kept, but the new name must be free for the user
+        if update.project_name and update.project_name != project.params.project_name:
+            orchestrator.check_project_name(
+                update.project_name, current_user.username, exclude_slug=project.project_slug
+            )
         project.start_update_project_task(update, current_user.username)
 
         orchestrator.log_action(
@@ -293,6 +307,22 @@ def delete_project(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/projects/name/available", dependencies=[Depends(verified_user)])
+def project_name_available(
+    current_user: Annotated[UserInDBModel, Depends(verified_user)],
+    project_name: str,
+) -> bool:
+    """
+    Test if the user can give this name to a new project
+    (the name must be valid and not used by another of their projects)
+    """
+    try:
+        get_orchestrator().check_project_name(project_name, current_user.username)
+    except APIError:
+        return False
+    return True
 
 
 @router.get("/projects/status", dependencies=[Depends(verified_user)])

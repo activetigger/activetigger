@@ -52,6 +52,7 @@ from activetigger.errors import (
 from activetigger.functions import (
     get_dir_size,
     get_gpu_memory_info,
+    normalize_project_name,
     sanitize_uploaded_filename,
     slugify,
 )
@@ -131,8 +132,9 @@ class Orchestrator:
         self.task_registry.subscribe_task_end(self._on_task_ended)
         # store creation errors so they survive project cleanup
         self.creation_errors: dict[str, str] = {}
-        # folders claimed for a creation that has no task yet: slug -> expiry
-        self._name_reservations: dict[str, float] = {}
+        # folders claimed for a creation that has no task yet:
+        # slug -> (expiry, username, project name)
+        self._name_reservations: dict[str, tuple[float, str, str]] = {}
         self._name_lock = threading.Lock()
 
         # cached heavy system stats (refreshed every _heavy_stats_interval seconds)
@@ -211,13 +213,12 @@ class Orchestrator:
         )
         return p
 
-    def starting_project_creation(self, project: ProjectBaseModel, username: str) -> str:
+    def starting_project_creation(
+        self, project: ProjectBaseModel, username: str, project_slug: str
+    ) -> str:
         """
-        Start the project creation
+        Start the project creation in the folder claimed under project_slug
         """
-        project_slug = self.check_project_name(project.project_name)
-        if project_slug in ["new", "logs"]:
-            raise InvalidInputError("This project name is not valid - reserved word")
         # the upload endpoint sanitized the filename on disk; resolve the
         # client-provided name to the same form or the task won't find the file
         if project.filename is not None:
@@ -418,61 +419,111 @@ class Orchestrator:
         """
         return slugify(project_name) in self.existing_projects()
 
-    def check_project_name(self, project_name: str) -> str:
+    def user_project_names(self, username: str, exclude_slug: str | None = None) -> set[str]:
         """
-        Check if a project name is valid
+        Normalized names of the projects of a user, including the ones being created
         """
-        project_slug = slugify(project_name)
-        if self.exists(project_slug):
-            raise AlreadyExistsError("This project already exists")
-        # not in the database yet, but a failure of a second attempt would clean the first
-        if (
-            project_slug in self.task_registry.project_creation_ongoing_computing_tasks()
-            or project_slug in self.task_registry.project_duplication_ongoing_computing_tasks()
-        ):
-            raise AlreadyExistsError("A project with this name is being created")
-        if project_slug == "":
-            raise InvalidInputError("The project name is not valid - empty")
-        return project_slug
+        names = {
+            row[0]: (row[2] or {}).get("project_name")
+            for row in self.users.get_auth_projects(username)
+        }
+        now = time.time()
+        for slug, (expiry, user, name) in list(self._name_reservations.items()):
+            if user == username and expiry > now:
+                names[slug] = name
+        for ct in list(self.task_registry.all_computing_tasks()):
+            if ct.user != username or not ct.project_slug:
+                continue
+            if ct.kind == "create_project":
+                params = getattr(ct.inputs, "params", None)
+                names[ct.project_slug] = getattr(params, "project_name", None)
+            elif ct.kind == "duplicate_project":
+                params = getattr(ct.inputs, "target_params", None) or {}
+                names[ct.project_slug] = params.get("project_name")
+        return {
+            normalize_project_name(name)
+            for slug, name in names.items()
+            if name and slug != exclude_slug
+        }
 
-    def claim_project_dir(self, project_name: str, ttl: float = 120) -> Path:
+    def check_project_name(
+        self, project_name: str, username: str, exclude_slug: str | None = None
+    ) -> None:
         """
-        Create the folder of a project about to be created and reserve its name
+        Check that a project name is valid and not already used by the user
+        """
+        if slugify(project_name) == "":
+            raise InvalidInputError("The project name is not valid - empty")
+        if normalize_project_name(project_name) in self.user_project_names(username, exclude_slug):
+            raise AlreadyExistsError(
+                f"You already have a project named '{project_name.strip()}', "
+                "please choose another name"
+            )
+
+    def _free_slug(self, base: str, skip_existing_dirs: bool = False) -> str:
+        """
+        First slug not taken: base, base-2, base-3... (call with the name lock held)
+        """
+        now = time.time()
+        taken = set(self.existing_projects())
+        taken.update(self.task_registry.project_creation_ongoing_computing_tasks())
+        taken.update(self.task_registry.project_duplication_ongoing_computing_tasks())
+        taken.update(s for s, r in self._name_reservations.items() if r[0] > now)
+        # folders of the projects directory that are not projects, and frontend routes
+        taken.update(["new", "logs", "static", self.path_toy_datasets.name])
+        slug = base
+        n = 2
+        while slug in taken or (skip_existing_dirs and self.path.joinpath(slug).exists()):
+            slug = f"{base}-{n}"
+            n += 1
+        return slug
+
+    def claim_project_dir(self, project_name: str, username: str, ttl: float = 120) -> Path:
+        """
+        Create the folder of a project about to be created and reserve its slug
         (ttl=inf: until released or given a deadline with expire_project_name).
+        The slug is the slugified name, numbered if already taken (name-2, name-3...).
         A folder with no database row, task or reservation was left by an
         interrupted creation (API restart): it is replaced.
         """
         with self._name_lock:
-            project_slug = self.check_project_name(project_name)
-            # folders of the projects directory that are not projects
-            if project_slug in ["new", "logs", "static", self.path_toy_datasets.name]:
-                raise InvalidInputError("This project name is not valid - reserved word")
-            if self._name_reservations.get(project_slug, 0) > time.time():
-                raise AlreadyExistsError("A project with this name is being created")
+            self.check_project_name(project_name, username)
+            project_slug = self._free_slug(slugify(project_name))
             project_path = self.path.joinpath(project_slug)
             if project_path.exists():
                 print(f"Removing the leftover of an interrupted creation: {project_slug}")
                 shutil.rmtree(project_path, ignore_errors=True)
                 shutil.rmtree(self.path.joinpath("static", project_slug), ignore_errors=True)
             project_path.mkdir(parents=True)
-            self._name_reservations[project_slug] = time.time() + ttl
+            self._name_reservations[project_slug] = (time.time() + ttl, username, project_name)
             return project_path
 
-    def expire_project_name(self, project_name: str, ttl: float = 120) -> None:
+    def claimed_project_slug(self, project_name: str, username: str) -> str:
+        """
+        Slug reserved by the user for this name (data placed before the creation call)
+        """
+        with self._name_lock:
+            now = time.time()
+            for slug, (expiry, user, name) in self._name_reservations.items():
+                if user == username and name == project_name and expiry > now:
+                    return slug
+        raise NotFoundError("No data prepared for this project, please start the creation again")
+
+    def expire_project_name(self, project_slug: str, ttl: float = 120) -> None:
         """
         Give a held reservation a deadline: the creation must start within ttl seconds
         """
         with self._name_lock:
-            project_slug = slugify(project_name)
             if project_slug in self._name_reservations:
-                self._name_reservations[project_slug] = time.time() + ttl
+                _, username, name = self._name_reservations[project_slug]
+                self._name_reservations[project_slug] = (time.time() + ttl, username, name)
 
-    def release_project_name(self, project_name: str) -> None:
+    def release_project_name(self, project_slug: str) -> None:
         """
-        Drop a reservation: the creation task now holds the name, or the claim failed
+        Drop a reservation: the creation task now holds the slug, or the claim failed
         """
         with self._name_lock:
-            self._name_reservations.pop(slugify(project_name), None)
+            self._name_reservations.pop(project_slug, None)
 
     def check_project_status(self, project_slug: str) -> ProjectStatus:
         """
@@ -716,17 +767,9 @@ class Orchestrator:
         if not Path(source_dir_str).exists():
             raise Exception(f"Source project directory missing on disk: {source_dir_str}")
 
-        # find an available target slug, accounting for in-flight duplications
-        existing = set(self.existing_projects())
-        existing.update(self.task_registry.project_duplication_ongoing_computing_tasks())
-        existing.update(self.task_registry.project_creation_ongoing_computing_tasks())
-
-        base = f"{source_slug}-copy"
-        target_slug = base
-        n = 2
-        while target_slug in existing or self.path.joinpath(target_slug).exists():
-            target_slug = f"{base}-{n}"
-            n += 1
+        # find an available target slug, accounting for in-flight creations
+        with self._name_lock:
+            target_slug = self._free_slug(f"{source_slug}-copy", skip_existing_dirs=True)
 
         target_dir = self.path.joinpath(target_slug)
         target_dir_str = str(target_dir)
@@ -736,7 +779,14 @@ class Orchestrator:
         target_params = dict(source_params)
         target_params["project_slug"] = target_slug
         source_name = source_params.get("project_name") or source_slug
-        target_params["project_name"] = f"{source_name} (copy)"
+        # the user cannot have two projects with the same name
+        user_names = self.user_project_names(username)
+        target_name = f"{source_name} (copy)"
+        n = 2
+        while normalize_project_name(target_name) in user_names:
+            target_name = f"{source_name} (copy {n})"
+            n += 1
+        target_params["project_name"] = target_name
         target_params["dir"] = target_dir_str
 
         source_static = f"{config.data_path}/projects/static/{source_slug}"
@@ -766,20 +816,12 @@ class Orchestrator:
 
         return target_slug
 
-    def clean_unfinished_project(
-        self, project_slug: str | None = None, project_name: str | None = None
-    ) -> None:
+    def clean_unfinished_project(self, project_slug: str) -> None:
         """
         Clean a project that is not loadable
         Careful : this will delete all the data of the project
         """
-
-        if project_slug is not None:
-            project_slug_verif = project_slug
-        elif project_name is not None:
-            project_slug_verif = slugify(project_name)
-        else:
-            raise Exception("No project specified")
+        project_slug_verif = project_slug
 
         self.task_registry.stop_project_tasks(project_slug_verif)
 
@@ -828,7 +870,7 @@ class Orchestrator:
             n_train=1000,
             n_test=500,
         )
-        self.starting_project_creation(project, username)
+        self.starting_project_creation(project, username, project_slug)
 
     def available_storage(self, username: str) -> bool:
         """
