@@ -812,6 +812,22 @@ class Project:
                     "Wrong-prediction filter requires an active model with predictions"
                 )
             f = df["labels"].notna() & (df["labels"] != proba["prediction"])
+            # on specific labels: annotated with one of them but not predicted
+            if next.on_labels is not None and len(next.on_labels) > 0:
+                multilabel = self.schemes.available()[next.scheme].kind == "multilabel"
+
+                def has_label(values: pd.Series, label: str) -> pd.Series:
+                    parts = values.fillna("").astype(str)
+                    if multilabel:
+                        return parts.apply(lambda v: label in v.split("|"))
+                    return parts == label
+
+                missed = pd.Series(False, index=df.index)
+                for label in next.on_labels:
+                    missed = missed | (
+                        has_label(df["labels"], label) & ~has_label(proba["prediction"], label)
+                    )
+                f = missed
         else:
             f = pd.Series(True, index=df.index)
 

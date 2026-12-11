@@ -108,37 +108,35 @@ export const AnnotationTagFilterSelect: FC<AnnotationTagFilterSelectProps> = ({
       if (option.sample === 'wrong' && (!activeModel || phase !== 'train')) {
         return true;
       }
+      // "wrong predictions" can be combined with labels (but not with users)
+      const isLabel = option.sample === 'tagged' && option.label !== undefined;
+      if (selectionConfig.sample === 'wrong' && isLabel) return false;
+      if (
+        option.sample === 'wrong' &&
+        selectionConfig.sample === 'tagged' &&
+        !selectionConfig.users?.length
+      )
+        return false;
       return selectionConfig.sample !== 'all' && selectionConfig.sample !== option.sample;
     },
-    [selectionConfig.sample, activeModel, phase],
+    [selectionConfig.sample, selectionConfig.users, activeModel, phase],
   );
 
   const tagFilterSelectValue = useMemo(() => {
-    const selectedValues =
-      selectionConfig.labels?.length || selectionConfig.users?.length
-        ? [
-            ...(selectionConfig.labels?.map((l) =>
-              filterOptionValue({
-                sample: selectionConfig.sample,
-                label: l,
-                user: undefined,
-              }),
-            ) || []),
-            ...(selectionConfig.users?.map((u) =>
-              filterOptionValue({
-                sample: selectionConfig.sample,
-                label: undefined,
-                user: u,
-              }),
-            ) || []),
-          ]
-        : [
-            filterOptionValue({
-              sample: selectionConfig.sample,
-              label: undefined,
-              user: undefined,
-            }),
-          ];
+    // label and user options always belong to the "tagged" sample
+    const selectedValues = [
+      ...(selectionConfig.labels?.map((l) =>
+        filterOptionValue({ sample: 'tagged', label: l, user: undefined }),
+      ) || []),
+      ...(selectionConfig.users?.map((u) =>
+        filterOptionValue({ sample: 'tagged', label: undefined, user: u }),
+      ) || []),
+    ];
+    // the sample itself is displayed alone or, for wrong predictions, next to the labels
+    if (selectedValues.length === 0 || selectionConfig.sample === 'wrong')
+      selectedValues.push(
+        filterOptionValue({ sample: selectionConfig.sample, label: undefined, user: undefined }),
+      );
     const values = tagFilterOptions.filter((o) => selectedValues.includes(o.value));
     return values;
   }, [tagFilterOptions, selectionConfig.sample, selectionConfig.labels, selectionConfig.users]);
@@ -175,7 +173,7 @@ export const AnnotationTagFilterSelect: FC<AnnotationTagFilterSelectProps> = ({
         if (options !== null && options.length > 0) {
           // we transform list of options into one selectionConfig object
           const compactOptions: Pick<SelectionConfig, 'sample' | 'labels' | 'users'> = {
-            sample: options[0].sample,
+            sample: options.some((o) => o.sample === 'wrong') ? 'wrong' : options[0].sample,
             labels:
               sortBy(
                 uniq(options.map((o) => o.label).filter((l): l is string => l !== undefined)),

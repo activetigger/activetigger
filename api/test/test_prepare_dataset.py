@@ -142,7 +142,9 @@ def test_prepare_dataset_missing_int_id(tmp_path: Path):
 
 
 def test_prepare_dataset_remove_html_closing_tags(tmp_path: Path):
-    df = pd.DataFrame({"content": ['<p class="a">hello</p> <b>world</b><br/>', "a</ p>b<\\p>c < d"]})
+    df = pd.DataFrame(
+        {"content": ['<p class="a">hello</p> <b>world</b><br/>', "a</ p>b<\\p>c < d"]}
+    )
     params = PrepareSplitModel(
         session_id="x", cols_text=["content"], method="none", min_chars=0, remove_html=True
     )
