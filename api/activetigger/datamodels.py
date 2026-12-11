@@ -1654,12 +1654,10 @@ class PrepareSplitModel(BaseModel):
     chunk_size: int | None = None
     regex_pattern: str | None = None
     granularity: Literal["sentence", "paragraph"] | None = None
-    language: str | None = None
     min_chars: int = 10
     drop_duplicates: bool = False
     remove_html: bool = False
     remove_urls: bool = False
-    force_unique_id: bool = False
 
 
 class PrepareTaskModel(BaseModel):

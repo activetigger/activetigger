@@ -15,6 +15,8 @@ from task_manager.active_tigger_task import UpdateProgressMethod
 WTPSPLIT_MODEL = "sat-3l-sm"
 WTPSPLIT_BATCH_CHARS = 500_000
 WTPSPLIT_BATCH_SIZE = 8
+# tolerant to malformed closing tags (</ p>, <\\p>)
+HTML_TAG_PATTERN = r"<\s*[/\\]?\s*[a-zA-Z][^<>]*>|<!--.*?-->"
 
 
 def split_by_chars(text: str, chunk_size: int) -> list[str]:
@@ -127,36 +129,35 @@ def prepare_dataset(
         df = pd.read_parquet(path_raw)
         texts = list(concat_text_columns(df, params.cols_text))
 
+        # a missing id falls back to the row number
         if params.col_id in df.columns:
-            ids = [str(i) for i in df[params.col_id]]
+            ids = [str(v) if pd.notna(v) else str(n) for n, v in enumerate(df[params.col_id])]
         else:
             ids = [str(i) for i in range(len(df))]
 
         # suffix duplicated ids so every source row gets a distinct id
-        if params.force_unique_id:
-            seen_ids: set[str] = set()
-            unique_ids = []
-            for i in ids:
-                candidate = i
-                n = 1
-                while candidate in seen_ids:
-                    n += 1
-                    candidate = f"{i}-{n}"
-                seen_ids.add(candidate)
-                unique_ids.append(candidate)
-            ids = unique_ids
+        seen_ids: set[str] = set()
+        unique_ids = []
+        for i in ids:
+            candidate = i
+            n = 1
+            while candidate in seen_ids:
+                n += 1
+                candidate = f"{i}-{n}"
+            seen_ids.add(candidate)
+            unique_ids.append(candidate)
+        ids = unique_ids
 
-        cols_keep = [c for c in params.cols_keep if c in df.columns]
-        keep_records = (
-            df[cols_keep].to_dict("records") if cols_keep else [{} for _ in range(len(df))]
-        )
+        # kept as a dataframe so the column types survive
+        cols_keep = [c for c in params.cols_keep if c in df.columns and c not in ("id", "text")]
+        keep_df = df[cols_keep].copy()
         # everything needed is extracted, free the dataframe before splitting
         del df
         gc.collect()
 
         # optional cleaning before splitting
         if params.remove_html:
-            texts = [re.sub(r"</?[a-zA-Z][^>]*>|<!--.*?-->", "", t, flags=re.S) for t in texts]
+            texts = [re.sub(HTML_TAG_PATTERN, "", t, flags=re.S) for t in texts]
         if params.remove_urls:
             texts = [re.sub(r"https?://\S+|www\.\S+", "", t) for t in texts]
         if params.remove_html or params.remove_urls:
@@ -210,12 +211,17 @@ def prepare_dataset(
             all_chunks = deduped
 
         del texts
-        rows = []
-        for old_id, chunks, keep in zip(ids, all_chunks, keep_records):
+        source_idx: list[int] = []
+        new_ids: list[str] = []
+        new_texts: list[str] = []
+        for idx, (old_id, chunks) in enumerate(zip(ids, all_chunks)):
             for num, chunk in enumerate(chunks, 1):
-                rows.append({**keep, "id": f"{old_id}_{num}", "text": chunk})
-        ordered = ["id", "text"] + [c for c in cols_keep if c not in ("id", "text")]
-        result = pd.DataFrame(rows, columns=ordered)
+                source_idx.append(idx)
+                new_ids.append(f"{old_id}_{num}")
+                new_texts.append(chunk)
+        result = pd.DataFrame({"id": new_ids, "text": new_texts})
+        kept = keep_df.take(source_idx).reset_index(drop=True)
+        result = pd.concat([result, kept], axis=1)
         result.to_parquet(path_result, index=False)
         return path_result
     finally:

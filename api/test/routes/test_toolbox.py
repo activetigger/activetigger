@@ -120,7 +120,6 @@ def test_prepare_zip_wtpsplit(client: TestClient, superuser_headers: dict[str, s
             "cols_keep": [],
             "method": "wtpsplit",
             "granularity": "sentence",
-            "language": "en",
         },
     )
     assert r.status_code == 200, r.text

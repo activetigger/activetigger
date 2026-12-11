@@ -4169,8 +4169,6 @@ export interface components {
       regex_pattern?: string | null;
       /** Granularity */
       granularity?: ('sentence' | 'paragraph') | null;
-      /** Language */
-      language?: string | null;
       /**
        * Min Chars
        * @default 10
@@ -4191,11 +4189,6 @@ export interface components {
        * @default false
        */
       remove_urls: boolean;
-      /**
-       * Force Unique Id
-       * @default false
-       */
-      force_unique_id: boolean;
     };
     /**
      * PrepareStatusModel

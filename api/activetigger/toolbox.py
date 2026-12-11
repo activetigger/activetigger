@@ -160,7 +160,8 @@ class Toolbox:
         return pd.DataFrame(rows)
 
     def _preview(self, df: pd.DataFrame) -> list[dict]:
-        return df.head(self.PREVIEW_ROWS).fillna("").astype(str).to_dict("records")
+        head = df.head(self.PREVIEW_ROWS)
+        return head.astype(object).where(head.notna(), "").astype(str).to_dict("records")
 
     def upload(self, username: str, staged_path: Path, filename: str) -> PrepareSessionModel:
         """
@@ -186,6 +187,10 @@ class Toolbox:
             if len(df) == 0:
                 raise HTTPException(status_code=400, detail="The file contains no data")
             df.columns = [str(c) for c in df.columns]
+            # an integer column with missing values stays integer instead of float
+            df = df.convert_dtypes(
+                convert_string=False, convert_boolean=False, convert_floating=False
+            )
             df.to_parquet(session_dir.joinpath("raw.parquet"), index=False)
             target.unlink(missing_ok=True)
 

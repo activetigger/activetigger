@@ -11,6 +11,7 @@ import { Tooltip } from 'react-tooltip';
 import {
   getPrepareStatus,
   useGetPreparedFile,
+  useGetServer,
   usePrepareSplit,
   useStopPrepareTask,
   useUploadPrepareFile,
@@ -32,23 +33,11 @@ interface PrepareFormValues {
   chunk_size: number;
   regex_pattern: string;
   granularity: 'sentence' | 'paragraph';
-  language: string;
   min_chars: number;
   drop_duplicates: boolean;
   remove_html: boolean;
   remove_urls: boolean;
-  force_unique_id: boolean;
 }
-
-const langages = [
-  { value: 'en', label: 'English' },
-  { value: 'fr', label: 'French' },
-  { value: 'es', label: 'Spanish' },
-  { value: 'de', label: 'German' },
-  { value: 'cn', label: 'Chinese' },
-  { value: 'ja', label: 'Japanese' },
-  { value: 'nb', label: 'Norwegian' },
-];
 
 // preview of the first rows of a dataframe sent by the API
 const PreviewTable: FC<{ rows: Record<string, string>[] }> = ({ rows }) => {
@@ -89,12 +78,10 @@ export const DatasetPreparationForm: FC = () => {
       chunk_size: 500,
       regex_pattern: '\\n',
       granularity: 'sentence',
-      language: 'en',
       min_chars: 10,
       drop_duplicates: false,
       remove_html: false,
       remove_urls: false,
-      force_unique_id: false,
     },
   });
   const files = useWatch({ control, name: 'files' });
@@ -105,11 +92,21 @@ export const DatasetPreparationForm: FC = () => {
   const [session, setSession] = useState<PrepareSessionModel | null>(null);
   const [splitting, setSplitting] = useState<boolean>(false);
   const [progress, setProgress] = useState<number | null>(null);
+  const [pending, setPending] = useState<boolean>(false);
   const [result, setResult] = useState<PrepareStatusModel | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [exportFormat, setExportFormat] = useState<string>('csv');
   const [downloading, setDownloading] = useState<boolean>(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // server load, refreshed while the wtpsplit method is selected
+  const { queueState, gpu, reFetchQueueState } = useGetServer(null);
+  useEffect(() => {
+    if (method !== 'wtpsplit') return;
+    reFetchQueueState();
+    const interval = setInterval(reFetchQueueState, 5000);
+    return () => clearInterval(interval);
+  }, [method, reFetchQueueState]);
 
   // clear the polling on unmount
   useEffect(() => {
@@ -125,6 +122,7 @@ export const DatasetPreparationForm: FC = () => {
     }
     setSplitting(false);
     setProgress(null);
+    setPending(false);
     setTaskId(null);
   };
 
@@ -195,16 +193,15 @@ export const DatasetPreparationForm: FC = () => {
       chunk_size: formData.method === 'chunk' ? Number(formData.chunk_size) : null,
       regex_pattern: formData.method === 'regex' ? formData.regex_pattern : null,
       granularity: formData.method === 'wtpsplit' ? formData.granularity : null,
-      language: formData.method === 'wtpsplit' ? formData.language : null,
       min_chars: Math.max(Number(formData.min_chars) || 0, 0),
       drop_duplicates: formData.drop_duplicates,
       remove_html: formData.remove_html,
       remove_urls: formData.remove_urls,
-      force_unique_id: formData.force_unique_id,
     });
     if (!newTaskId) return;
 
     setSplitting(true);
+    setPending(true);
     setTaskId(newTaskId);
     const maxDuration = 30 * 60 * 1000;
     const startTime = Date.now();
@@ -222,6 +219,7 @@ export const DatasetPreparationForm: FC = () => {
           notify({ type: 'error', message: status.error || 'The split task failed.' });
         } else if (status) {
           setProgress(status.progress ?? null);
+          setPending(status.status === 'pending');
         }
         if (Date.now() - startTime >= maxDuration) {
           stopPolling();
@@ -300,7 +298,9 @@ export const DatasetPreparationForm: FC = () => {
           </div>
           <PreviewTable rows={session.preview as Record<string, string>[]} />
 
-          <label htmlFor="col_id">Id column (must contain unique values)</label>
+          <label htmlFor="col_id">
+            Id column (duplicated ids get a suffix, missing ids the row number)
+          </label>
           <select id="col_id" disabled={splitting} {...register('col_id')}>
             <option key="row_number" value="row_number">
               Row number
@@ -372,8 +372,9 @@ export const DatasetPreparationForm: FC = () => {
             <Tooltip anchorSelect=".split-method-info" place="top" clickable>
               Chunks and regex are simple text operations.
               <br />
-              wtpsplit (Segment Any Text) is a machine learning model that detects sentence and
-              paragraph boundaries in 85 languages, even without punctuation.
+              wtpsplit (Segment Any Text) is a machine learning model that detects sentence
+              boundaries in 85 languages, even without punctuation. Thematic chunks only keep the
+              most confident boundaries, so they group several sentences.
               <br />
               See the{' '}
               <a
@@ -389,7 +390,9 @@ export const DatasetPreparationForm: FC = () => {
           <select id="method" disabled={splitting} {...register('method')}>
             <option value="chunk">Chunks of about N characters (words are not cut)</option>
             <option value="regex">Split on a regex pattern</option>
-            <option value="wtpsplit">Sentences or paragraphs (wtpsplit segmentation model)</option>
+            <option value="wtpsplit">
+              Sentences or thematic chunks (wtpsplit segmentation model)
+            </option>
             <option value="none">Do not split (keep each text as one row)</option>
           </select>
 
@@ -424,24 +427,21 @@ export const DatasetPreparationForm: FC = () => {
               <label htmlFor="granularity">Segmentation unit</label>
               <select id="granularity" disabled={splitting} {...register('granularity')}>
                 <option value="sentence">Sentence</option>
-                <option value="paragraph">Paragraph</option>
-              </select>
-              <label htmlFor="language">Language of the texts</label>
-              <select id="language" disabled={splitting} {...register('language')}>
-                {langages.map((lang) => (
-                  <option key={lang.value} value={lang.value}>
-                    {lang.label}
-                  </option>
-                ))}
+                <option value="paragraph">Thematic chunk</option>
               </select>
               <div className="explanations" style={{ fontSize: 'smaller', fontWeight: 'normal' }}>
-                The segmentation runs on the server (GPU if available) and can take a while
+                The segmentation runs on the server (GPU if available) and can take a while.
+                <br />
+                Global queue: {Object.values(queueState || []).length} · GPU memory:
+                {gpu
+                  ? ` ${(gpu['total_memory'] - gpu['available_memory']).toFixed(1)} / ${gpu['total_memory']} Go`
+                  : ' no GPU available'}
               </div>
             </>
           )}
 
           <label htmlFor="min_chars">
-            Minimum length of a text unit (shorter units are dropped)
+            Minimum length of a text unit in characters (shorter units are dropped)
           </label>
           <input
             id="min_chars"
@@ -482,17 +482,6 @@ export const DatasetPreparationForm: FC = () => {
               />
               <label htmlFor="remove_urls">Remove URLs</label>
             </div>
-            <div>
-              <input
-                id="force_unique_id"
-                type="checkbox"
-                disabled={splitting}
-                {...register('force_unique_id')}
-              />
-              <label htmlFor="force_unique_id">
-                Force unique ids (duplicated ids get a suffix to differentiate them)
-              </label>
-            </div>
           </details>
 
           <button type="submit" className="btn-submit" disabled={splitting}>
@@ -505,7 +494,7 @@ export const DatasetPreparationForm: FC = () => {
                 total: 100,
               }}
               onCancel={handleStopSplit}
-              statusMessage="Splitting the dataset"
+              statusMessage={pending ? 'Waiting in the queue' : 'Splitting the dataset'}
             />
           )}
         </form>
