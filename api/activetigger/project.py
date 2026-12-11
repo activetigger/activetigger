@@ -609,24 +609,24 @@ class Project:
         availabe_schemes = self.schemes.available()
         quickmodel.features = [i for i in quickmodel.features if i is not None]
         if quickmodel.features is None or len(quickmodel.features) == 0:
-            raise Exception("No features selected")
+            raise InvalidInputError("No features selected")
         if quickmodel.model not in list(self.quickmodels.available_models.keys()):
-            raise Exception("Model not available")
+            raise InvalidInputError("Model not available")
         if quickmodel.scheme not in availabe_schemes:
             raise NotFoundError("Scheme not available")
         if len(availabe_schemes[quickmodel.scheme].labels) < 2:
-            raise Exception("Not enough labels in the scheme")
+            raise InvalidInputError("Not enough labels in the scheme")
         exist = self.quickmodels.exists(quickmodel.name)
         if exist and not retrain:
             raise AlreadyExistsError("A quickmodel with this name already exists")
         if not exist and retrain:
-            raise Exception("No quickmodel with this name to retrain")
+            raise InvalidInputError("No quickmodel with this name to retrain")
 
         # only dfm feature for multi_naivebayes (FORCE IT if available else error)
         if quickmodel.model == "multi_naivebayes":
             dfm_features = [f for f in self.features.map if f.startswith("dfm")]
             if not dfm_features:
-                raise Exception("No dfm features available")
+                raise InvalidInputError("No dfm features available")
             quickmodel.features = dfm_features
             quickmodel.standardize = False
 
@@ -650,8 +650,8 @@ class Project:
         counts = df_scheme["labels"].value_counts()
         valid_categories = counts[counts >= n_min_annotated]
         if len(valid_categories) < 2:
-            raise Exception(
-                f"Not enough annotated elements (should be more than {n_min_annotated})"
+            raise InvalidInputError(
+                f"Not enough annotated elements (should be more than {n_min_annotated} for each category)"
             )
 
         col_features = list(df_features.columns)
