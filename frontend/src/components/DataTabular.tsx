@@ -1,12 +1,10 @@
 import { FC, useEffect, useState } from 'react';
 import DataGrid, { Column, RenderEditCellProps } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
-import { useBlocker } from 'react-router-dom';
 
 import Highlighter from 'react-highlight-words';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 
-import { Modal } from 'react-bootstrap';
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi';
 import { Link } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
@@ -16,6 +14,7 @@ import { useTableAnnotationEdits } from '../core/useTableAnnotationEdits';
 import { ImageThumbnailImagexp } from './ImageThumbnailImagexp';
 import { LabelDropdownEditor, LabelMultiSelectEditor } from './LabelCellEditors';
 import { TableFilterState, TableTagFilterSelect } from './TableTagFilterSelect';
+import { UnsavedChangesGuard } from './UnsavedChangesGuard';
 
 interface Row {
   id_internal: string;
@@ -66,12 +65,6 @@ export const DataTabular: FC<DataTabularModel> = ({
       phase: dataset,
     }));
   };
-
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    return (
-      currentLocation.pathname !== nextLocation.pathname && Object.values(modifiedRows).length > 0
-    );
-  });
 
   //   const availableLabels =
   //     (currentScheme && project?.schemes?.available?.[currentScheme]?.labels) ?? [];
@@ -382,18 +375,7 @@ export const DataTabular: FC<DataTabularModel> = ({
         </button>
       </div>
 
-      <Modal show={blocker.state === 'blocked'} onHide={blocker.reset}>
-        <Modal.Header>
-          <Modal.Title>You are leaving the page</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          Do you want to change the page ? You will lose all your changes if you proceed
-        </Modal.Body>
-        <Modal.Footer>
-          <button onClick={blocker.reset}>No</button>
-          <button onClick={blocker.proceed}>Yes</button>
-        </Modal.Footer>
-      </Modal>
+      {Object.keys(modifiedRows).length > 0 && <UnsavedChangesGuard />}
       <Tooltip anchorSelect=".search">
         Special search: ALL= in all text/label, COMMENT= in comments, HAS_COMMENT
       </Tooltip>

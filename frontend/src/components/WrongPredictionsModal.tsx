@@ -8,6 +8,7 @@ import { MLStatisticsModel } from '../types';
 import { DisplaySpanFalsePredictions, SpanFalsePredictionDoc } from './DisplaySpanFalsePredictions';
 import { ImageThumbnailImagexp } from './ImageThumbnailImagexp';
 import { LabelDropdownEditor, LabelMultiSelectEditor } from './LabelCellEditors';
+import { UnsavedChangesGuard } from './UnsavedChangesGuard';
 
 interface WrongPredictionsModalProps {
   show: boolean;
@@ -168,42 +169,46 @@ export const WrongPredictionsModal: FC<WrongPredictionsModalProps> = ({
   ];
 
   return (
-    <Modal show={show} id="quickmodel-modal" onHide={onHide} centered size="xl">
-      <Modal.Header closeButton>
-        <Modal.Title>Wrong predictions of the model {modelName}</Modal.Title>
-      </Modal.Header>
-      <Modal.Body>
-        {isNer ? (
-          <DisplaySpanFalsePredictions
-            falsePredictions={(falsePredictions as unknown as SpanFalsePredictionDoc[]) || []}
-            projectSlug={projectSlug}
-            dataset={dataset}
-          />
-        ) : (
-          <>
-            {canEdit && (
-              <div className="explanations">
-                Double-click on a label to correct the annotation. Scores are only updated once the
-                model is trained or evaluated again.
-              </div>
-            )}
-            <div className="horizontal center">
-              {Object.keys(modifiedRows).length > 0 && (
-                <button className="btn-primary-action" onClick={validateChanges}>
-                  Validate changes
-                </button>
-              )}
-            </div>
-            <DataGrid<Row>
-              className="fill-grid rdg-light"
-              columns={columns}
-              rows={rows}
-              rowHeight={isImageKind ? 120 : 80}
-              onRowsChange={onRowsChange}
+    <>
+      {/* kept outside the modal so pending changes are guarded even once it is closed */}
+      {Object.keys(modifiedRows).length > 0 && <UnsavedChangesGuard />}
+      <Modal show={show} id="quickmodel-modal" onHide={onHide} centered size="xl">
+        <Modal.Header closeButton>
+          <Modal.Title>Wrong predictions of the model {modelName}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {isNer ? (
+            <DisplaySpanFalsePredictions
+              falsePredictions={(falsePredictions as unknown as SpanFalsePredictionDoc[]) || []}
+              projectSlug={projectSlug}
+              dataset={dataset}
             />
-          </>
-        )}
-      </Modal.Body>
-    </Modal>
+          ) : (
+            <>
+              {canEdit && (
+                <div className="explanations">
+                  Double-click on a label to correct the annotation. Scores are only updated once
+                  the model is trained or evaluated again.
+                </div>
+              )}
+              <div className="horizontal center">
+                {Object.keys(modifiedRows).length > 0 && (
+                  <button className="btn-primary-action" onClick={validateChanges}>
+                    Validate changes
+                  </button>
+                )}
+              </div>
+              <DataGrid<Row>
+                className="fill-grid rdg-light"
+                columns={columns}
+                rows={rows}
+                rowHeight={isImageKind ? 120 : 80}
+                onRowsChange={onRowsChange}
+              />
+            </>
+          )}
+        </Modal.Body>
+      </Modal>
+    </>
   );
 };
