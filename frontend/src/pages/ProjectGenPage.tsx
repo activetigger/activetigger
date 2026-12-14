@@ -5,7 +5,7 @@ import { FaDownload, FaPlusCircle, FaRegTrashAlt } from 'react-icons/fa';
 import { HiOutlineSparkles } from 'react-icons/hi';
 import { useParams } from 'react-router-dom';
 import PulseLoader from 'react-spinners/PulseLoader';
-import { GenPipelineForm } from '../components/forms/GenPipelineForm';
+import { GenPipelineForm, stepLabel } from '../components/forms/GenPipelineForm';
 import { ProjectPageLayout } from '../components/layout/ProjectPageLayout';
 import { ModelsPillDisplay } from '../components/ModelsPillDisplay';
 import {
@@ -118,6 +118,7 @@ export const GenPage: FC = () => {
       Object.entries(currentProject?.schemes.available || {}).map(([name, scheme]) => ({
         name,
         kind: (scheme as { kind?: string }).kind || 'multiclass',
+        labels: (scheme as { labels?: string[] }).labels || [],
       })),
     [currentProject],
   );
@@ -272,7 +273,7 @@ export const GenPage: FC = () => {
                     <div className="small mt-1">
                       <b>Post-treatment</b>{' '}
                       {currentPipeline.postprocess.length > 0
-                        ? currentPipeline.postprocess.map((s) => s.name).join(' → ')
+                        ? currentPipeline.postprocess.map((s) => stepLabel(s.name)).join(' → ')
                         : 'none'}
                     </div>
                     <details className="mt-1">

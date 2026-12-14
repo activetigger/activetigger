@@ -62,28 +62,30 @@ def _shorten(text: str, n: int = 50) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-def _step_strip(text: str, params: EmptyParams, labels: list[str] | None):
+def _step_strip(text: str, params: EmptyParams, labels: list[str] | None, multilabel: bool):
     return text.strip(), None
 
 
-def _step_lowercase(text: str, params: EmptyParams, labels: list[str] | None):
+def _step_lowercase(text: str, params: EmptyParams, labels: list[str] | None, multilabel: bool):
     return text.lower(), None
 
 
-def _step_uppercase(text: str, params: EmptyParams, labels: list[str] | None):
+def _step_uppercase(text: str, params: EmptyParams, labels: list[str] | None, multilabel: bool):
     return text.upper(), None
 
 
-def _step_remove_punctuation(text: str, params: EmptyParams, labels: list[str] | None):
+def _step_remove_punctuation(
+    text: str, params: EmptyParams, labels: list[str] | None, multilabel: bool
+):
     return remove_punctuation(text), None
 
 
-def _step_regex_sub(text: str, params: RegexSubParams, labels: list[str] | None):
+def _step_regex_sub(text: str, params: RegexSubParams, labels: list[str] | None, multilabel: bool):
     flags = re.IGNORECASE if params.ignore_case else 0
     return re.sub(params.pattern, params.replacement, text, flags=flags), None
 
 
-def _step_json_extract(text: str, params: EmptyParams, labels: list[str] | None):
+def _step_json_extract(text: str, params: EmptyParams, labels: list[str] | None, multilabel: bool):
     """
     Extract the first valid JSON object or array found in the text
     """
@@ -98,7 +100,7 @@ def _step_json_extract(text: str, params: EmptyParams, labels: list[str] | None)
     raise PostprocessNA("no JSON found in the output")
 
 
-def _step_json_key(text: str, params: JsonKeyParams, labels: list[str] | None):
+def _step_json_key(text: str, params: JsonKeyParams, labels: list[str] | None, multilabel: bool):
     """
     Extract the value of a key from the current text parsed as JSON
     """
@@ -112,39 +114,78 @@ def _step_json_key(text: str, params: JsonKeyParams, labels: list[str] | None):
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False), None
 
 
-def _step_exact_match(text: str, params: ExactMatchParams, labels: list[str] | None):
+def _candidates(text: str, multilabel: bool) -> list[str]:
     """
-    Terminal step: the whole output must match a label of the scheme
+    Parts of the output to match: the whole text, or the |-separated parts (multilabel)
+    """
+    if not multilabel:
+        return [text.strip()]
+    return [part.strip() for part in text.split("|") if part.strip()]
+
+
+def _join_labels(matched: list[str], labels: list[str]) -> str:
+    # deduplicated, in the order of the scheme
+    return "|".join(label for label in labels if label in matched)
+
+
+def _step_exact_match(
+    text: str, params: ExactMatchParams, labels: list[str] | None, multilabel: bool
+):
+    """
+    Terminal step: the output (each |-separated part if multilabel) must be a label of the scheme
     """
     if not labels:
         raise PostprocessNA("exact_match needs a scheme with labels")
-    candidate = text.strip()
-    for label in labels:
-        if candidate == label or (params.ignore_case and candidate.lower() == label.lower()):
-            return text, label
-    raise PostprocessNA(f"output '{_shorten(candidate)}' does not match any label")
+    candidates = _candidates(text, multilabel)
+    if not candidates:
+        raise PostprocessNA("no label in the output")
+    matched = []
+    for candidate in candidates:
+        found = next(
+            (
+                label
+                for label in labels
+                if candidate == label or (params.ignore_case and candidate.lower() == label.lower())
+            ),
+            None,
+        )
+        if found is None:
+            raise PostprocessNA(f"output '{_shorten(candidate)}' does not match any label")
+        matched.append(found)
+    return text, _join_labels(matched, labels)
 
 
-def _step_fuzzy_match(text: str, params: FuzzyMatchParams, labels: list[str] | None):
+def _step_fuzzy_match(
+    text: str, params: FuzzyMatchParams, labels: list[str] | None, multilabel: bool
+):
     """
     Terminal step: match the closest label within a Levenshtein distance
+    (for each |-separated part if multilabel)
     """
     if not labels:
         raise PostprocessNA("fuzzy_match needs a scheme with labels")
-    candidate = text.strip()
-    if params.ignore_case:
-        distances = [(Levenshtein.distance(candidate.lower(), la.lower()), la) for la in labels]
-    else:
-        distances = [(Levenshtein.distance(candidate, la), la) for la in labels]
-    best_distance, best_label = min(distances)
-    if best_distance <= params.max_distance:
-        return text, best_label
-    raise PostprocessNA(
-        f"output '{_shorten(candidate)}' is at distance {best_distance} from the closest label"
-    )
+    candidates = _candidates(text, multilabel)
+    if not candidates:
+        raise PostprocessNA("no label in the output")
+    matched = []
+    for candidate in candidates:
+        if params.ignore_case:
+            distances = [(Levenshtein.distance(candidate.lower(), la.lower()), la) for la in labels]
+        else:
+            distances = [(Levenshtein.distance(candidate, la), la) for la in labels]
+        best_distance, best_label = min(distances)
+        if best_distance > params.max_distance:
+            raise PostprocessNA(
+                f"output '{_shorten(candidate)}' is at distance {best_distance} "
+                "from the closest label"
+            )
+        matched.append(best_label)
+    return text, _join_labels(matched, labels)
 
 
-def _step_regex_assign(text: str, params: RegexAssignParams, labels: list[str] | None):
+def _step_regex_assign(
+    text: str, params: RegexAssignParams, labels: list[str] | None, multilabel: bool
+):
     """
     If the pattern is present, assign the given label; otherwise continue
     """
@@ -320,8 +361,8 @@ class Generations:
             kind = schemes_kinds.get(pipeline.scheme_name)
             if kind is None:
                 raise Exception(f"Scheme {pipeline.scheme_name} does not exist")
-            if kind != "multiclass":
-                raise Exception("Only multiclass schemes are supported for now")
+            if kind not in ("multiclass", "multilabel"):
+                raise Exception("Only multiclass and multilabel schemes are supported for now")
         # check the credentials exist and are visible to the user
         self.generations_service.get_credentials(pipeline.credentials_id, user_name)
         return self.generations_service.add_pipeline(self.project_slug, user_name, pipeline)
@@ -359,6 +400,7 @@ class Generations:
         steps: list[PostprocessStep],
         labels: list[str] | None,
         cols_context: list[str],
+        multilabel: bool = False,
     ) -> GeneratedRow:
         """
         Run the full pipeline on one element
@@ -370,7 +412,7 @@ class Generations:
             return GeneratedRow(
                 element_id=element_id, prompt=prompt, raw="", error=f"generation failed: {e}"
             )
-        predicted, error = Generations.apply_postprocess(raw, steps, labels)
+        predicted, error = Generations.apply_postprocess(raw, steps, labels, multilabel)
         return GeneratedRow(
             element_id=element_id, prompt=prompt, raw=raw, predicted=predicted, error=error
         )
@@ -381,6 +423,7 @@ class Generations:
         df: DataFrame,
         cols_context: list[str],
         labels: list[str] | None,
+        multilabel: bool = False,
     ) -> GenSandboxOut:
         """
         Run a pipeline synchronously on a few elements; nothing is stored
@@ -398,6 +441,7 @@ class Generations:
                 steps,
                 labels,
                 cols_context,
+                multilabel,
             )
             for element_id, row in df.iterrows()
         ]
@@ -405,7 +449,10 @@ class Generations:
 
     @staticmethod
     def preview_postprocess(
-        steps: list[PostprocessStep], raws: list[str], labels: list[str] | None
+        steps: list[PostprocessStep],
+        raws: list[str],
+        labels: list[str] | None,
+        multilabel: bool = False,
     ) -> GenSandboxOut:
         """
         Re-apply a candidate list of steps on raw outputs already generated
@@ -414,7 +461,7 @@ class Generations:
         Generations.validate_steps(steps)
         rows = []
         for raw in raws:
-            predicted, error = Generations.apply_postprocess(raw, steps, labels)
+            predicted, error = Generations.apply_postprocess(raw, steps, labels, multilabel)
             rows.append(
                 GeneratedRow(element_id="", prompt="", raw=raw, predicted=predicted, error=error)
             )
@@ -629,15 +676,19 @@ class Generations:
 
     @staticmethod
     def apply_postprocess(
-        raw: str, steps: list[PostprocessStep], labels: list[str] | None
+        raw: str,
+        steps: list[PostprocessStep],
+        labels: list[str] | None,
+        multilabel: bool = False,
     ) -> tuple[str | None, str | None]:
         """
         Apply the post-treatment steps to a raw output.
+        multilabel: matching steps accept several |-separated labels
         """
         text = raw
         try:
             for function, params in Generations.validate_steps(steps):
-                text, label = function(text, params, labels)
+                text, label = function(text, params, labels, multilabel)
                 if label is not None:
                     return label, None
         except PostprocessNA as e:

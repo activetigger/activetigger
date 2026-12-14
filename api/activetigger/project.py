@@ -2249,6 +2249,7 @@ class Project:
         sampling_scheme: str,
         labels: list[str] | None,
         username: str,
+        multilabel: bool = False,
     ) -> int:
         """
         Launch a pipeline on a dataset (sample). Returns the run id.
@@ -2295,6 +2296,7 @@ class Project:
                     params=params,
                     steps=steps,
                     labels=labels,
+                    multilabel=multilabel,
                     cols_context=self.params.cols_context,
                     n_workers=request.n_workers,
                 ),
@@ -2323,9 +2325,12 @@ class Project:
         predicted = predicted[predicted["dataset"].notna()]
 
         # same codebook as the source scheme, plus labels assigned outside it
-        source_labels = self.schemes.available()[pipeline.scheme_name].labels
-        labels = list(dict.fromkeys([*source_labels, *predicted["predicted"].unique()]))
-        self.schemes.add_scheme(scheme_name, labels, "multiclass", username)
+        source = self.schemes.available()[pipeline.scheme_name]
+        assigned = predicted["predicted"].unique()
+        if source.kind == "multilabel":
+            assigned = [label for annotation in assigned for label in annotation.split("|")]
+        labels = list(dict.fromkeys([*source.labels, *assigned]))
+        self.schemes.add_scheme(scheme_name, labels, source.kind, username)
 
         n_annotated = 0
         for dataset, group in predicted.groupby("dataset"):

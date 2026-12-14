@@ -55,27 +55,28 @@ def test_generate_call_stopped_keeps_the_rows(tmp_path, monkeypatch):
     assert len(pd.read_parquet(path_output)) == 1
 
 
-def _generations(path_output) -> Generations:
+def _generations(path_output) -> tuple[Generations, MagicMock]:
     generations = Generations.__new__(Generations)
     generations.project_slug = "p"
-    generations.generations_service = MagicMock()
-    generations.generations_service.get_run.return_value = SimpleNamespace(path=str(path_output))
-    return generations
+    service = MagicMock()
+    service.get_run.return_value = SimpleNamespace(path=str(path_output))
+    generations.generations_service = service
+    return generations, service
 
 
 def test_close_unfinished_run_recovers_the_jsonl(tmp_path):
     path_output = tmp_path.joinpath("run.parquet")
     path_output.with_suffix(".jsonl").write_text(json.dumps(_row("e1").model_dump()) + "\n")
     path_output.with_name("run_key").write_text("secret")
-    generations = _generations(path_output)
+    generations, service = _generations(path_output)
     generations.close_unfinished_run(7)
     assert len(pd.read_parquet(path_output)) == 1
     assert not path_output.with_suffix(".jsonl").exists()
     assert not path_output.with_name("run_key").exists()
-    generations.generations_service.update_run_status.assert_called_once_with(7, "interrupted", 1)
+    service.update_run_status.assert_called_once_with(7, "interrupted", 1)
 
 
 def test_close_unfinished_run_without_output_is_an_error(tmp_path):
-    generations = _generations(tmp_path.joinpath("run.parquet"))
+    generations, service = _generations(tmp_path.joinpath("run.parquet"))
     generations.close_unfinished_run(7)
-    generations.generations_service.update_run_status.assert_called_once_with(7, "error", None)
+    service.update_run_status.assert_called_once_with(7, "error", None)

@@ -34,6 +34,7 @@ def generate_call(
     update_progress: UpdateProgressMethod,
     n_workers: int = 1,
     is_aborted: Callable[[], bool] | None = None,
+    multilabel: bool = False,
 ) -> tuple[int, int]:
     """
     Run a generative pipeline on the elements of path_input.
@@ -65,6 +66,7 @@ def generate_call(
             steps,
             labels,
             cols_context,
+            multilabel,
         )
 
     try:

@@ -18,6 +18,14 @@ interface StepSchema {
   required?: string[];
 }
 
+// display names of the steps checking the output against the labels of the scheme
+const SCHEME_STEP_LABELS: Record<string, string> = {
+  exact_match: 'exact_match_with_scheme',
+  fuzzy_match: 'fuzzy_match_with_scheme',
+};
+
+export const stepLabel = (name: string): string => SCHEME_STEP_LABELS[name] || name;
+
 /**
  * Ordered list of post-treatment steps: add / remove / reorder, with a
  * small form for each step built from the registry's parameter schemas.
@@ -101,7 +109,7 @@ export const StepsEditor: FC<{
       {steps.map((step, index) => (
         <div key={index} className="d-flex align-items-center gap-2 mb-1 flex-wrap">
           <span className="badge bg-secondary">{index + 1}</span>
-          <b>{step.name}</b>
+          <b>{stepLabel(step.name)}</b>
           {Object.entries(stepSchemas[step.name]?.properties || {}).map(([key, schema]) =>
             paramInput(
               index,
@@ -134,7 +142,7 @@ export const StepsEditor: FC<{
           <option value="">Add a step...</option>
           {Object.keys(stepSchemas).map((name) => (
             <option key={name} value={name}>
-              {name}
+              {stepLabel(name)}
             </option>
           ))}
         </select>
@@ -160,7 +168,7 @@ export const StepsEditor: FC<{
  */
 export const GenPipelineForm: FC<{
   projectSlug: string;
-  schemes: { name: string; kind: string }[];
+  schemes: { name: string; kind: string; labels: string[] }[];
   contextColumns: string[];
   initial?: GenPipeline;
   onCreated: () => void;
@@ -174,11 +182,12 @@ export const GenPipelineForm: FC<{
   const { genCredentials } = useGenCredentials(credentialsRefresh);
   const [showAddCredentials, setShowAddCredentials] = useState(false);
 
-  const multiclassSchemes = schemes.filter((s) => s.kind === 'multiclass');
+  // span schemes are not supported
+  const usableSchemes = schemes.filter((s) => ['multiclass', 'multilabel'].includes(s.kind));
 
   const [name, setName] = useState(initial ? `${initial.name}_copy` : '');
   const [schemeName, setSchemeName] = useState<string>(
-    multiclassSchemes.some((s) => s.name === initial?.scheme_name)
+    usableSchemes.some((s) => s.name === initial?.scheme_name)
       ? (initial?.scheme_name as string)
       : '',
   );
@@ -194,6 +203,19 @@ export const GenPipelineForm: FC<{
       { name: 'exact_match', params: { ignore_case: true } },
     ],
   );
+  // what the model must output for the matching steps to succeed
+  const currentScheme = usableSchemes.find((s) => s.name === schemeName);
+  const multilabel = currentScheme?.kind === 'multilabel';
+  const schemeLabels = currentScheme?.labels || [];
+  const outputExample = multilabel
+    ? schemeLabels.slice(0, 2).join('|') || 'label1|label2'
+    : schemeLabels[0] || 'label';
+  const outputInstruction = multilabel
+    ? `Answer only with the labels that apply among: ${schemeLabels.join(', ')}. ` +
+      `Write them exactly as given, separated by | (e.g. ${outputExample}), without any other text.`
+    : `Answer only with one label among: ${schemeLabels.join(', ')}. ` +
+      `Write it exactly as given, without any other text.`;
+
   const [parameters, setParameters] = useState<GenerationParams>(initial?.parameters ?? {});
   const [showAdvanced, setShowAdvanced] = useState(
     ['top_p', 'presence_penalty', 'frequency_penalty'].some(
@@ -269,8 +291,8 @@ export const GenPipelineForm: FC<{
             <HiOutlineQuestionMarkCircle />
           </a>
           <Tooltip anchorSelect=".gen-scheme-help" place="top">
-            Bind the pipeline to a multiclass scheme (outputs are mapped to its labels), or keep it
-            free (the post-treated text is the output)
+            Bind the pipeline to a multiclass or multilabel scheme (outputs are mapped to its
+            labels), or keep it free (the post-treated text is the output)
           </Tooltip>
         </label>
         <select
@@ -284,9 +306,10 @@ export const GenPipelineForm: FC<{
           }}
         >
           <option value="">Free generation (no scheme)</option>
-          {multiclassSchemes.map((s) => (
+          {usableSchemes.map((s) => (
             <option key={s.name} value={s.name}>
               {s.name}
+              {s.kind === 'multilabel' ? ' (multilabel)' : ''}
             </option>
           ))}
         </select>
@@ -415,7 +438,27 @@ export const GenPipelineForm: FC<{
               {tag}
             </button>
           ))}
+          {currentScheme && (
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-primary"
+              onClick={() =>
+                setPrompt((prompt.trimEnd() ? prompt.trimEnd() + '\n\n' : '') + outputInstruction)
+              }
+            >
+              <FaPlusCircle /> Output format
+            </button>
+          )}
         </div>
+        {currentScheme && (
+          <div className="text-muted small mb-1">
+            {currentScheme.kind === 'multilabel'
+              ? 'Multilabel scheme: the model must answer with the labels that apply, exactly as written in the scheme and separated by | (e.g. '
+              : 'The model must answer with one label only, exactly as written in the scheme (e.g. '}
+            <code>{outputExample}</code>
+            {'). "Output format" adds this instruction to the prompt.'}
+          </div>
+        )}
         <textarea
           className="form-control"
           rows={5}
@@ -426,7 +469,17 @@ export const GenPipelineForm: FC<{
       </div>
 
       <div className="mb-3">
-        <label className="form-label">Post-treatment of the raw output</label>
+        <label className="form-label">
+          Post-treatment of the raw output{' '}
+          <a className="gen-postprocess-help">
+            <HiOutlineQuestionMarkCircle />
+          </a>
+          <Tooltip anchorSelect=".gen-postprocess-help" place="top">
+            Steps are applied in order to the raw output. Steps ending with _with_scheme check the
+            value against the labels of the scheme (no match gives an empty prediction). With a
+            multilabel scheme, the output is split on | and every part must match a label
+          </Tooltip>
+        </label>
         <StepsEditor
           steps={steps}
           setSteps={setSteps}

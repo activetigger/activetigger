@@ -205,3 +205,44 @@ def test_invalid_regex_is_refused():
 def test_missing_required_param_is_refused():
     with pytest.raises(Exception, match="Invalid parameters"):
         Generations.validate_steps([PostprocessStep(name="json_key")])
+
+
+# ---------------------------------------------------------------------------
+# multilabel schemes: |-separated labels
+# ---------------------------------------------------------------------------
+
+
+def apply_multi(raw: str, steps: list[dict]):
+    return Generations.apply_postprocess(
+        raw, [PostprocessStep(**s) for s in steps], LABELS, multilabel=True
+    )
+
+
+def test_exact_match_multilabel():
+    # deduplicated, in the order of the scheme
+    predicted, error = apply_multi(" neutral | Positive|neutral ", [{"name": "exact_match"}])
+    assert predicted == "Positive|Neutral"
+    assert error is None
+    assert apply_multi("Negative", [{"name": "exact_match"}])[0] == "Negative"
+
+
+def test_exact_match_multilabel_unknown_part_is_na():
+    predicted, error = apply_multi("Positive|Happy", [{"name": "exact_match"}])
+    assert predicted is None
+    assert "Happy" in error
+
+
+def test_exact_match_multilabel_empty_is_na():
+    predicted, error = apply_multi(" | ", [{"name": "exact_match"}])
+    assert predicted is None
+    assert error == "no label in the output"
+
+
+def test_fuzzy_match_multilabel():
+    steps = [{"name": "fuzzy_match", "params": {"max_distance": 2}}]
+    assert apply_multi("Positiv | negatve", steps)[0] == "Positive|Negative"
+    assert apply_multi("Positive|something else", steps)[0] is None
+
+
+def test_separator_not_split_for_multiclass():
+    assert apply("Positive|Negative", [{"name": "exact_match"}])[0] is None

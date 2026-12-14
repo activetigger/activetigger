@@ -27,6 +27,7 @@ class GenerateCallTaskInputs(TaskInputs[str]):
     params: GenerationParams
     steps: list[PostprocessStep]
     labels: list[str] | None = None
+    multilabel: bool = False
     cols_context: list[str]
     n_workers: int = 1
 
@@ -73,6 +74,7 @@ def generate_call_task(
             inputs.cols_context,
             n_workers=inputs.n_workers,
             is_aborted=self.is_aborted,
+            multilabel=inputs.multilabel,
             update_progress=self.update_progress,
         )
     finally:

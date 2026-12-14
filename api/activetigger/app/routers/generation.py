@@ -198,19 +198,20 @@ def delete_pipeline(
 
 def resolve_sampling(
     project: Project, scheme_name: str | None, request_scheme: str | None
-) -> tuple[str, list[str] | None]:
+) -> tuple[str, list[str] | None, bool]:
     """
-    The scheme used to sample elements, and the labels for post-treatment.
+    The scheme used to sample elements, the labels for post-treatment, and if multilabel.
     """
     schemes = project.schemes.available()
     if scheme_name is not None:
         if scheme_name not in schemes:
             raise Exception(f"Scheme {scheme_name} does not exist anymore")
-        return scheme_name, schemes[scheme_name].labels
+        scheme = schemes[scheme_name]
+        return scheme_name, scheme.labels, scheme.kind == "multilabel"
     sampling_scheme = request_scheme or next(iter(schemes), None)
     if sampling_scheme is None or sampling_scheme not in schemes:
         raise Exception("No scheme available to sample elements")
-    return sampling_scheme, None
+    return sampling_scheme, None, False
 
 
 @router.post("/generate/pipelines/{pipeline_id}/sandbox", dependencies=[Depends(verified_user)])
@@ -226,7 +227,9 @@ def sandbox_pipeline(
     test_rights(ProjectAction.GENERATE, current_user.username, project.name)
     try:
         pipeline = project.generations.get_pipeline(pipeline_id)
-        sampling_scheme, labels = resolve_sampling(project, pipeline.scheme_name, request.scheme)
+        sampling_scheme, labels, multilabel = resolve_sampling(
+            project, pipeline.scheme_name, request.scheme
+        )
         df = project.sample_for_generation(
             sampling_scheme,
             min(request.n_elements, SANDBOX_MAX_ELEMENTS),
@@ -236,7 +239,9 @@ def sandbox_pipeline(
         )
         if len(df) == 0:
             raise Exception("No elements available for this selection")
-        return project.generations.sandbox(pipeline_id, df, project.params.cols_context, labels)
+        return project.generations.sandbox(
+            pipeline_id, df, project.params.cols_context, labels, multilabel
+        )
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:
@@ -255,12 +260,14 @@ def preview_postprocess(
     test_rights(ProjectAction.GENERATE, current_user.username, project.name)
     try:
         labels = None
+        multilabel = False
         if request.scheme_name is not None:
             schemes = project.schemes.available()
             if request.scheme_name not in schemes:
                 raise Exception(f"Scheme {request.scheme_name} does not exist")
             labels = schemes[request.scheme_name].labels
-        return Generations.preview_postprocess(request.steps, request.raws, labels)
+            multilabel = schemes[request.scheme_name].kind == "multilabel"
+        return Generations.preview_postprocess(request.steps, request.raws, labels, multilabel)
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:
@@ -280,9 +287,11 @@ def start_run(
     test_rights(ProjectAction.GENERATE, current_user.username, project.name)
     try:
         pipeline = project.generations.get_pipeline(pipeline_id)
-        sampling_scheme, labels = resolve_sampling(project, pipeline.scheme_name, request.scheme)
+        sampling_scheme, labels, multilabel = resolve_sampling(
+            project, pipeline.scheme_name, request.scheme
+        )
         run_id = project.start_generation(
-            pipeline_id, request, sampling_scheme, labels, current_user.username
+            pipeline_id, request, sampling_scheme, labels, current_user.username, multilabel
         )
         get_orchestrator().log_action(current_user.username, "START GENERATION RUN", project.name)
         return run_id

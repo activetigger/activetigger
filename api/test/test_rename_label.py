@@ -94,7 +94,9 @@ def test_rename_label_pushes_new_annotations(client, superuser_headers):
         assert counts == {u: users_service.count_annotations(u) for u in counts}
         assert len(users_service.get_annotation_times("renamer2")) == counts["renamer2"]
         last = users_service.get_project_users_last_annotation(slug)
-        assert last["renamer2"].time == t0.replace(tzinfo=last["renamer2"].time.tzinfo)
+        last_time = last["renamer2"].time
+        assert last_time is not None
+        assert last_time == t0.replace(tzinfo=last_time.tzinfo)
 
         # renaming a label to itself pushes nothing and keeps the label
         r = client.post(
