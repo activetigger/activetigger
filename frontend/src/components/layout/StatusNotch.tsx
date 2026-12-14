@@ -63,6 +63,7 @@ export const StatusNotch: FC<{
         currentUser in projectState.quickmodel.training ||
         currentUser in projectState.projections.training ||
         currentUser in projectState.bertopic.training ||
+        currentUser in (projectState.generations?.training ?? {}) ||
         Object.values(projectState.features.training).length > 0
       : false;
 
@@ -75,9 +76,11 @@ export const StatusNotch: FC<{
       return 'Quick model';
     } else if (currentUser in projectState.projections.training) {
       return 'Projection';
+    } else if (currentUser in (projectState.generations?.training ?? {})) {
+      return 'Generation';
     } else if (Object.values(projectState.features.training).length > 0) {
       return 'Feature';
-    } else if (projectState.bertopic.training) {
+    } else if (currentUser in projectState.bertopic.training) {
       return 'BERTopic';
     }
     return '';

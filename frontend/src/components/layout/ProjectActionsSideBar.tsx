@@ -129,18 +129,21 @@ export const ProjectActionsSidebar: FC<{
             </Link>
           </li>
 
-          <li className="nav-item">
-            <Link
-              to={`/projects/${projectSlug}/generate`}
-              className={classNames('nav-link', currentProjectAction === 'generate' && 'active')}
-              aria-current="page"
-              title="Use generative tools to annotate your data"
-              style={{ color: '#e00eebff' }}
-            >
-              <RiAiGenerate />
-              <span className="ms-1">Generative</span>
-            </Link>
-          </li>
+          {/* generation only sends text: hidden for image projects */}
+          {projectState?.params.kind !== 'image' && (
+            <li className="nav-item">
+              <Link
+                to={`/projects/${projectSlug}/generate`}
+                className={classNames('nav-link', currentProjectAction === 'generate' && 'active')}
+                aria-current="page"
+                title="Use generative tools to annotate your data"
+                style={{ color: '#e00eebff' }}
+              >
+                <RiAiGenerate />
+                <span className="ms-1">Generative</span>
+              </Link>
+            </li>
+          )}
           <li className="nav-item">
             <Link
               to={`/projects/${projectSlug}/settings`}
