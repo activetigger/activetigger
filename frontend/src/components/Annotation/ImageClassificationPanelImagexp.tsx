@@ -115,6 +115,19 @@ export const ImageClassificationPanelImagexp: FC<ImageClassificationPanelImagexp
           <p className="text-muted">No image</p>
         )}
       </div>
+      {displayConfig.displayContext && Object.keys(element?.context || {}).length > 0 && (
+        <details open>
+          <summary>Context</summary>
+          <dl>
+            {Object.entries(element?.context || {}).map(([k, v]) => (
+              <div className="dl-item" key={k}>
+                <dt>{k}</dt>
+                <dd>{v as string}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </div>
   );
 };

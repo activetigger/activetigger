@@ -351,6 +351,7 @@ export function useCreateValidSetImage() {
         scheme?: string | null;
         col_id?: string | null;
         col_label?: string | null;
+        cols_label?: string[];
         n_eval?: number | null;
       },
     ) => {
@@ -368,6 +369,7 @@ export function useCreateValidSetImage() {
             labels_upload_id: labelsStaged ? labelsStaged.uploadId : null,
             col_id: params.col_id ?? null,
             col_label: params.col_label ?? null,
+            cols_label: params.cols_label ?? [],
             scheme: params.scheme ?? null,
             n_eval: params.n_eval ?? null,
           },

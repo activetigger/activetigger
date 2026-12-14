@@ -214,6 +214,7 @@ def add_evalset_image(
     update_progress: UpdateProgressMethod,
     scheme: list[str] | None = None,
     is_aborted: Callable[[], bool] | None = None,
+    schemes: dict[str, list[str]] | None = None,
 ) -> EvalSetResult:
     """
     Add an evaluation set for image projects.
@@ -316,6 +317,8 @@ def add_evalset_image(
 
         # Optional labels file: small CSV/Parquet uploaded separately.
         labels_filename = evalset.labels_filename
+        if evalset.cols_label and not labels_filename:
+            raise Exception("Label columns selected without a labels file")
         if labels_filename:
             labels_path = data_dir.joinpath(labels_filename)
             if not labels_path.exists():
@@ -335,6 +338,11 @@ def add_evalset_image(
                 raise Exception(f"ID column '{col_id}' not in labels file")
             if col_label and col_label not in labels_df.columns:
                 raise Exception(f"Label column '{col_label}' not in labels file")
+            missing = [c for c in evalset.cols_label if c not in labels_df.columns]
+            if missing:
+                raise Exception(f"Label column(s) not in labels file: {', '.join(missing)}")
+            # columns named after a scheme, kept apart from the id/label columns
+            scheme_cols = labels_df[evalset.cols_label].add_prefix("scheme_")
 
             # match on filename stem (same convention as CreateProjectImagexp)
             known = set(df["id"])
@@ -345,9 +353,9 @@ def add_evalset_image(
             labels_df = labels_df[cols].rename(columns={col_id: "id"})
             if col_label:
                 labels_df = labels_df.rename(columns={col_label: "label"})
-                labels_df["label"] = labels_df["label"].apply(
-                    lambda x: None if pd.isna(x) else str(x)
-                )
+            labels_df = pd.concat([labels_df, scheme_cols], axis=1)
+            for col in [c for c in labels_df.columns if c != "id"]:
+                labels_df[col] = labels_df[col].apply(lambda x: None if pd.isna(x) else str(x))
             df = df.merge(labels_df, on="id", how="left")
 
         # ID handling — mirror add_evalset (uniqueness + train-set collision)
@@ -374,6 +382,11 @@ def add_evalset_image(
             for label in df["label"].dropna().unique():
                 if scheme and label not in scheme:
                     raise Exception(f"Label {label} not in the scheme {evalset.scheme}")
+        for name in evalset.cols_label:
+            allowed = (schemes or {}).get(name)
+            for label in df[f"scheme_{name}"].dropna().unique():
+                if allowed and label not in allowed:
+                    raise Exception(f"Label {label} not in the scheme {name}")
 
         stop_opportunity()
 
@@ -386,6 +399,14 @@ def add_evalset_image(
                 for element_id, label in df["label"].dropna().items()
             ]
             schemes_elements.append((evalset.scheme, elements))
+        for name in evalset.cols_label:
+            if name == evalset.scheme and "label" in df.columns:
+                continue  # already imported through col_label
+            elements = [
+                {"element_id": element_id, "annotation": label, "comment": ""}
+                for element_id, label in df[f"scheme_{name}"].dropna().items()
+            ]
+            schemes_elements.append((name, elements))
 
         # cleanup: uploaded inputs are not needed after extraction
         try:

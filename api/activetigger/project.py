@@ -462,6 +462,13 @@ class Project:
                 evalset.col_label = None
             if evalset.col_id == "":
                 evalset.col_id = None
+            available_schemes = self.schemes.available()
+            unknown = [c for c in evalset.cols_label if c not in available_schemes]
+            if unknown:
+                raise Exception(
+                    "Selected label column(s) do not match any existing scheme: "
+                    + ", ".join(unknown)
+                )
 
         # only one add_evalset task per dataset at a time
         if any(
@@ -480,7 +487,12 @@ class Project:
             scheme_labels = (
                 self.schemes.available()[evalset.scheme].labels if evalset.scheme else None
             )
-            payload = {"evalset_image": evalset, "scheme": scheme_labels}
+            available_schemes = self.schemes.available()
+            payload = {
+                "evalset_image": evalset,
+                "scheme": scheme_labels,
+                "schemes": {name: available_schemes[name].labels for name in evalset.cols_label},
+            }
         else:
             available_schemes = self.schemes.available()
             schemes_labels = {name: available_schemes[name].labels for name in evalset.cols_label}
@@ -1798,6 +1810,10 @@ class Project:
         # update the language
         if update.language and update.language != self.params.language:
             self.params.language = update.language
+
+        # image projects: the text column holds the image path
+        if self.params.kind == "image":
+            update.cols_text = None
 
         # for other updates, send a task to a worker; the callback saves the params
 

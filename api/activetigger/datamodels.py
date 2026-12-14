@@ -184,6 +184,7 @@ class EvalSetImageModel(BaseModel):
     col_id: str | None = None
     col_label: str | None = None
     scheme: str | None = None
+    cols_label: list[str] = []  # each column name must match an existing scheme name
 
 
 class ActionModel(str, Enum):

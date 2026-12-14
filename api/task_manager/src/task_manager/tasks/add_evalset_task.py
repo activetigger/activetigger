@@ -73,6 +73,7 @@ def add_evalset_task(self: AddEvalsetTask, inputs: AddEvalsetTaskInputs) -> AddE
                 external_all,
                 output_path,
                 scheme=inputs.scheme,
+                schemes=inputs.schemes,
                 is_aborted=self.is_aborted,
                 update_progress=self.update_progress,
             )

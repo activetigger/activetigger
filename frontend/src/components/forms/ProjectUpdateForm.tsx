@@ -15,10 +15,11 @@ export const ProjectUpdateForm: FC<{ closeModal: () => void }> = ({ closeModal }
     appContext: { currentProject: project },
   } = useAppContext();
 
-  const columnsSelect =
-    project && project.params.all_columns
-      ? project.params.all_columns.map((e) => ({ value: e, label: e })) || []
-      : [];
+  const isImage = project?.params.kind === 'image';
+  // image projects: only the columns of the metadata table can be context
+  const columnsSelect = (project?.params.all_columns || [])
+    .filter((e) => !isImage || e.startsWith('dataset_'))
+    .map((e) => ({ value: e, label: e }));
   const langages = [
     { value: 'en', label: 'English' },
     { value: 'fr', label: 'French' },
@@ -81,38 +82,42 @@ export const ProjectUpdateForm: FC<{ closeModal: () => void }> = ({ closeModal }
         name.
       </div>
 
-      <label htmlFor="cols_text">Change text columns</label>
-      <Controller
-        name="cols_text"
-        control={control}
-        render={({ field: { onChange, value } }) => (
-          <Select
-            options={columnsSelect}
-            isMulti
-            value={
-              value
-                ? value
-                    .map((v: string) => columnsSelect.find((opt) => opt.value === v))
-                    .filter(Boolean)
-                : []
-            }
-            onChange={(selectedOptions) => {
-              onChange(selectedOptions ? selectedOptions.map((option) => option?.value) : []);
-            }}
+      {!isImage && (
+        <>
+          <label htmlFor="cols_text">Change text columns</label>
+          <Controller
+            name="cols_text"
+            control={control}
+            render={({ field: { onChange, value } }) => (
+              <Select
+                options={columnsSelect}
+                isMulti
+                value={
+                  value
+                    ? value
+                        .map((v: string) => columnsSelect.find((opt) => opt.value === v))
+                        .filter(Boolean)
+                    : []
+                }
+                onChange={(selectedOptions) => {
+                  onChange(selectedOptions ? selectedOptions.map((option) => option?.value) : []);
+                }}
+              />
+            )}
           />
-        )}
-      />
 
-      <label htmlFor="language">
-        Change language of the corpus (for tokenization and word segmentation)
-      </label>
-      <select id="language" {...register('language')}>
-        {langages.map((lang) => (
-          <option key={lang.value} value={lang.value}>
-            {lang.label}
-          </option>
-        ))}
-      </select>
+          <label htmlFor="language">
+            Change language of the corpus (for tokenization and word segmentation)
+          </label>
+          <select id="language" {...register('language')}>
+            {langages.map((lang) => (
+              <option key={lang.value} value={lang.value}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
 
       <label htmlFor="cols_context">Change contextual information columns</label>
 
