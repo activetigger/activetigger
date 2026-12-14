@@ -4772,6 +4772,11 @@ export interface components {
       size?: number | null;
       /** Last Activity */
       last_activity?: string | null;
+      /**
+       * N Users
+       * @default 1
+       */
+      n_users: number;
     };
     /** ProjectUpdateModel */
     ProjectUpdateModel: {

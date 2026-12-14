@@ -43,6 +43,7 @@ export type AvailableProjectsModel = {
   created_at: string;
   parameters: ProjectModel;
   size: number | null;
+  n_users?: number;
 };
 export type LoginParams = components['schemas']['Body_login_for_access_token_token_post'];
 

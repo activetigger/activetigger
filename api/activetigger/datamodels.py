@@ -1036,6 +1036,7 @@ class ProjectSummaryModel(BaseModel):
     created_at: str
     size: float | None = None
     last_activity: str | None = None
+    n_users: int = 1
 
 
 class AvailableProjectsModel(BaseModel):

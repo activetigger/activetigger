@@ -524,6 +524,7 @@ class Users:
         Get projects authorized for the user
         """
         projects_auth = self.get_auth_projects(username)
+        n_users_map = self.db_manager.projects_service.get_n_users_all_projects()
         projects = []
         for i in list(reversed(projects_auth)):
             # get the project slug
@@ -551,6 +552,7 @@ class Users:
                     created_at=created_at,
                     size=size,
                     last_activity=last_activity,
+                    n_users=n_users_map.get(project_slug, 1),
                 )
             )
         return projects
@@ -563,6 +565,7 @@ class Users:
         rows = self.db_manager.projects_service.existing_projects_with_meta()
         last_activity_map = self.db_manager.logs_service.get_last_activity_all_projects()
         auths_map = self.db_manager.projects_service.get_user_auths_all_projects(username)
+        n_users_map = self.db_manager.projects_service.get_n_users_all_projects()
 
         slugs = [r["project_slug"] for r in rows]
         projects_root = config.data_path + "/projects/"
@@ -582,6 +585,7 @@ class Users:
                     created_at=row["time_created"].strftime("%Y-%m-%d %H:%M:%S"),
                     size=size,
                     last_activity=last_activity_map.get(slug),
+                    n_users=n_users_map.get(slug, 1),
                 )
             )
         projects.sort(key=lambda p: p.created_at, reverse=True)

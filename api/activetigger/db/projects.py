@@ -108,6 +108,18 @@ class ProjectsService:
             ).all()
         return {row.project_slug: row.status for row in rows}
 
+    def get_n_users_all_projects(self) -> dict[str, int]:
+        """
+        Return a {project_slug: number of users with an auth} map
+        """
+        with self.Session() as session:
+            rows = session.execute(
+                select(Auths.project_slug, func.count(Auths.user_name.distinct())).group_by(
+                    Auths.project_slug
+                )
+            ).all()
+        return {row[0]: row[1] for row in rows}
+
     def add_token(self, token: str, status: str):
         with self.Session.begin() as session:
             new_token = Tokens(
