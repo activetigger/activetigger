@@ -19,7 +19,6 @@ import { ProjectNewPage } from '../pages/ProjectNewPage';
 import { ProjectPage } from '../pages/ProjectPage';
 import { ProjectSettingsPage } from '../pages/ProjectSettingsPage';
 import { ProjectTagPage } from '../pages/ProjectTagPage';
-import { ProjectValidatePage } from '../pages/ProjectValidatePage';
 import { ProjectsPage } from '../pages/ProjectsPage';
 import { ToolboxPage } from '../pages/ToolboxPage';
 import { UsersPage } from '../pages/UsersPage';
@@ -151,15 +150,6 @@ export function getRouter() {
             <>
               <RoleSelector allowedRoles={['manager', 'root']} />
               <ProjectModelPage />
-            </>
-          ),
-        },
-        {
-          path: '/projects/:projectName/validate/',
-          element: (
-            <>
-              <RoleSelector allowedRoles={['manager', 'root']} />
-              <ProjectValidatePage />
             </>
           ),
         },

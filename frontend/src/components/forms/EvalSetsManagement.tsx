@@ -150,7 +150,7 @@ export const EvalSetsManagement: FC<EvalSetsManagementModel> = ({
     }
     const stop = () => {
       //const currentId = sessionStorage.getItem(processIdKey);
-      stopProcesses(`add_evalset_${dataset}`);
+      stopProcesses('add_evalset');
       //sessionStorage.removeItem(processIdKey);
       isUploading(false);
       //refresh

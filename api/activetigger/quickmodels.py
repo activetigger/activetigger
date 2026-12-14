@@ -1,20 +1,24 @@
 import os
 import pickle
 import shutil
-from datetime import datetime, timezone
+import uuid
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
 from fastapi.responses import FileResponse
 from pandas import DataFrame
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.naive_bayes import MultinomialNB
-from sklearn.neighbors import KNeighborsClassifier
 from sklearn.preprocessing import StandardScaler
+from task_manager.task_names import TaskNames
+from task_manager.tasks.predict_ml_task import PredictMLTask, PredictMLTaskInputs
+from task_manager.tasks.predict_with_features_task import (
+    PredictWithFeaturesTask,
+    PredictWithFeaturesTaskInputs,
+)
+from task_manager.tasks.train_ml import MODELS_WITHOUT_BALANCE
+from task_manager.tasks.train_ml_task import TrainMLMultiClassInputs, TrainMLTask
 
 from activetigger.config import config
 from activetigger.data import Data
@@ -29,19 +33,21 @@ from activetigger.datamodels import (
     Multi_naivebayesParams,
     PredictedLabel,
     QuickModelComputed,
-    QuickModelComputing,
     QuickModelsProjectStateModel,
     RandomforestParams,
+    TaskComputing,
     TextDatasetModel,
 )
 from activetigger.db.languagemodels import ModelsService
 from activetigger.db.manager import DatabaseManager
 from activetigger.errors import InvalidInputError, NotFoundError
-from activetigger.functions import concat_text_columns, get_model_metrics
-from activetigger.queue_manager import Queue
-from activetigger.tasks.predict_ml import PredictMLMultiClass
-from activetigger.tasks.predict_with_features import PredictWithFeatures
-from activetigger.tasks.train_ml import TrainMLMultiClass
+from activetigger.functions import (
+    concat_text_columns,
+    filter_prediction_labels,
+    get_model_metrics,
+    serve_temp_export,
+)
+from activetigger.task_registry import TaskRegistry
 
 if TYPE_CHECKING:
     from activetigger.features import Features
@@ -56,9 +62,8 @@ class QuickModels:
     """
 
     path: Path
-    queue: Queue
     available_models: dict[str, Any]
-    computing: list
+    task_registry: TaskRegistry
     loaded: dict
     language_models_service: ModelsService
     features: "Features | None"
@@ -67,8 +72,7 @@ class QuickModels:
         self,
         project_slug: str,
         path: Path,
-        queue: Queue,
-        computing: list,
+        task_registry: TaskRegistry,
         db_manager: DatabaseManager,
         features: "Features | None" = None,
     ) -> None:
@@ -84,9 +88,9 @@ class QuickModels:
         if not self.path.exists():
             os.mkdir(self.path)
         self.project_slug = project_slug
+
         self.language_models_service = db_manager.language_models_service
-        self.computing = computing
-        self.queue = queue
+        self.task_registry = task_registry
         self.features = features
 
         # Models and default parameters
@@ -100,7 +104,7 @@ class QuickModels:
 
         self.loaded = {}
 
-    def compute_quickmodel(
+    def start_train_ml_task(
         self,
         project_slug: str,
         user: str,
@@ -123,142 +127,79 @@ class QuickModels:
         """
         Add a new quickmodel for a user and a scheme
         """
-        X, Y, labels = self.transform_data(df, col_labels, col_features, standardize)
+        # features (standardized if needed) without rows with missing predictors
+        X = df[col_features]
+        f_na = X.isna().any(axis=1)
+        if f_na.any():
+            print(f"There is {f_na.sum()} predictor rows with missing values")
+            X = X[~f_na]
+        if standardize:
+            X = DataFrame(StandardScaler().fit_transform(X), columns=X.columns, index=X.index)
+        Y = df.loc[X.index, col_labels]
+        labels = [str(i) for i in Y.unique() if pd.notna(i)]
 
         # default parameters
         if model_params is None:
-            model_params = self.available_models[model_type].dict()
+            model_params = self.available_models[model_type].model_dump()
+        if model_type in MODELS_WITHOUT_BALANCE:
+            balance_classes = False
 
-        # Select model
-        if model_type == "knn":
-            params_knn = KnnParams(**model_params)
-            model = KNeighborsClassifier(n_neighbors=int(params_knn.n_neighbors), n_jobs=-1)
-            balance_classes = False  # Force the parameter to be set as False
-            model_params = params_knn.model_dump()
+        # write the data on disk on a temporary file
+        col_text = "text" if texts is not None else None
+        df_task = pd.concat([Y, X], axis=1)
+        if texts is not None:
+            df_task[col_text] = texts.reindex(df_task.index)
+        path_df = self.path.joinpath("train_ml_" + uuid.uuid4().hex + ".parquet")
+        df_task.to_parquet(path_df)
+        del df_task
 
-        if model_type == "logistic-l1":
-            params_libL1 = LogisticL1Params(**model_params)
-            model = LogisticRegression(
-                penalty="l1",
-                solver="saga",
-                C=params_libL1.costLogL1,
-                class_weight="balanced" if balance_classes else None,
-                n_jobs=-1,
-                random_state=config.random_seed,
-            )
-            model_params = params_libL1.model_dump()
-
-        if model_type == "logistic-l2":
-            params_libL2 = LogisticL2Params(**model_params)
-            model = LogisticRegression(
-                penalty="l2",
-                solver="lbfgs",
-                C=params_libL2.costLogL2,
-                class_weight="balanced" if balance_classes else None,
-                n_jobs=-1,
-                random_state=config.random_seed,
-            )
-            model_params = params_libL2.model_dump()
-
-        if model_type == "randomforest":
-            # params  Num. trees mtry  Sample fraction
-            # Number of variables randomly sampled as candidates at each split:
-            # it is “mtry” in R and it is “max_features” Python
-            #  The sample.fraction parameter specifies the fraction of observations to be used in each tree
-            params_rf = RandomforestParams(**model_params)
-            model = RandomForestClassifier(
-                n_estimators=int(params_rf.n_estimators),
-                max_features=(
-                    int(params_rf.max_features) if params_rf.max_features is not None else None
-                ),
-                class_weight="balanced"
-                if balance_classes
-                else None,  # AM: Need to choose between balanced and balanced_subsample
-                n_jobs=-1,
-                random_state=config.random_seed,
-            )
-            model_params = params_rf.model_dump()
-
-        if model_type == "multi_naivebayes":
-            # small workaround for parameters
-            params_nb = Multi_naivebayesParams(**model_params)
-            if params_nb.class_prior is not None:
-                class_prior = params_nb.class_prior
-            else:
-                class_prior = None
-            # Only with dtf or tfidf for features
-            # TODO: calculate class prior for docfreq & termfreq
-            model = MultinomialNB(
-                alpha=params_nb.alpha,
-                fit_prior=params_nb.fit_prior,
-                class_prior=class_prior,
-            )
-            balance_classes = False  # Force the parameter to be set as False
-            model_params = params_nb.model_dump()
-
-        # launch the compuation (model + statistics) as a future process
-        args = {
-            "model": model,  # ty: ignore[possibly-unresolved-reference]
-            "X": X,
-            "Y": Y,
-            "labels": labels,
-            "cv10": cv10,
-            "balance_classes": balance_classes,
-            "path": self.path,
-            "name": name,
-            "retrain": retrain,
-            "scheme": scheme,
-            "model_type": model_type,
-            "user": user,
-            "standardize": standardize,
-            "features": features,
-            "model_params": model_params,
-            "texts": texts,
-            "random_seed": config.random_seed,
-            "exclude_labels": exclude_labels,
-            "test_size": test_size,
-        }
-        unique_id = self.queue.add_task("train_quickmodel", project_slug, TrainMLMultiClass(**args))
-        del args
-
-        req = QuickModelComputing(
-            status="training",
-            user=user,
-            unique_id=unique_id,
-            time=datetime.now(timezone.utc),
-            kind="train_quickmodel",
-            scheme=scheme,
-            model_type=model_type,
+        # queue celery task
+        inputs = TrainMLMultiClassInputs(
+            project_slug=project_slug,
+            path=self.path,
+            path_df=path_df,
+            col_Y=col_labels,
+            cols_X=list(X.columns),
+            col_text=col_text,
             name=name,
+            user=user,
+            model_type=model_type,
+            model_params=model_params,
+            scheme=scheme,
             features=features,
             labels=labels,
-            model_params=model_params,
             standardize=standardize,
             cv10=cv10,
             balance_classes=balance_classes,
             exclude_labels=exclude_labels,
             test_size=test_size,
             retrain=retrain,
+            random_seed=config.random_seed,
             dataset="train",
         )
-        self.computing.append(req)
-        return unique_id
 
-    def add(self, element: QuickModelComputing) -> None:
+        return self.task_registry.start_task(TrainMLTask.name, inputs)
+
+    def add(self, computing_task: TaskComputing[TrainMLMultiClassInputs]) -> None:
         """
         Add computed model in the database
         """
-        model_path = self.path.joinpath(element.name)
+        model_path = self.path.joinpath(computing_task.inputs.name)
+        params = {
+            **computing_task.inputs.model_params,
+            "exclude_labels": computing_task.inputs.exclude_labels,
+        }
+
         self.language_models_service.add_model(
             kind="quickmodel",
-            name=element.name,
-            user=element.user,
+            name=computing_task.inputs.name,
+            user=computing_task.user,
             project=self.project_slug,
-            scheme=element.scheme,
-            params={**element.model_params, "exclude_labels": element.exclude_labels},
+            scheme=computing_task.inputs.scheme,
+            params=params,
             path=str(model_path),
             status="trained",
-            retrain=element.retrain,
+            retrain=computing_task.inputs.retrain,
         )
 
     def available(self) -> dict[str, list[ModelDescriptionModel]]:
@@ -324,16 +265,20 @@ class QuickModels:
         so the frontend can render a progress bar for either kind of
         quickmodel process (train_quickmodel or predict_with_features).
         """
-        kinds = {"train_quickmodel", "predict_with_features", "predict_quickmodel"}
+        kinds: list[TaskNames] = ["train_ml", "predict_with_features", "predict_ml"]
         r: dict[str, LMComputingOutModel] = {}
-        for e in self.computing:
-            if getattr(e, "kind", None) not in kinds:
-                continue
-            get_progress = getattr(e, "get_progress", None)
+        for e in cast(
+            list[
+                TaskComputing[
+                    TrainMLMultiClassInputs | PredictWithFeaturesTaskInputs | PredictMLTaskInputs
+                ]
+            ],
+            self.task_registry.project_computing_tasks(self.project_slug, kinds=kinds),
+        ):
             r[e.user] = LMComputingOutModel(
                 name=getattr(e, "name", ""),
-                status=getattr(e, "status", "training"),
-                progress=get_progress() if get_progress else None,
+                status="training" if e.kind == "train_ml" else "predicting",
+                progress=self.task_registry.task_progress(e.id),
             )
         return r
 
@@ -343,35 +288,6 @@ class QuickModels:
         """
         existing = self.language_models_service.available_models(self.project_slug, "quickmodel")
         return name in [m.name for m in existing]
-
-    def transform_data(
-        self, data, col_label, col_predictors, standardize
-    ) -> tuple[DataFrame, pd.Series, list]:
-        """
-        Load data
-        """
-        f_na = data[col_predictors].isna().sum(axis=1) > 0
-        if f_na.sum() > 0:
-            print(f"There is {f_na.sum()} predictor rows with missing values")
-
-        # normalize X data
-        if standardize:
-            scaler = StandardScaler()
-            df = data[col_predictors]
-            df_stand = scaler.fit_transform(df)
-            df_pred = pd.DataFrame(df_stand, columns=df.columns, index=df.index)
-        else:
-            df_pred = data[col_predictors]
-
-        # create global dataframe with no missing predictor
-        df = pd.concat([data[~f_na][col_label], df_pred], axis=1)
-
-        # data for training
-        Y = df[col_label]
-        X = df[col_predictors]
-        labels = [str(i) for i in Y.unique() if pd.notna(i)]
-
-        return X, Y, labels
 
     def export_prediction(self, name: str, format: str = "csv") -> tuple[BytesIO, dict[str, str]]:
         """
@@ -416,9 +332,11 @@ class QuickModels:
         dataset: str = "all",
         format: str = "parquet",
         col_id: str | None = None,
+        labels: list[str] | None = None,
     ) -> FileResponse:
         """
-        Serve the prediction parquet produced by `predict_on_dataset`.
+        Serve the prediction parquet produced by `predict_on_dataset`,
+        optionally restricted to rows predicted with one of `labels`.
         """
         file_name = f"predict_{dataset}.parquet"
         path = self.path.joinpath(name).joinpath(file_name)
@@ -430,6 +348,23 @@ class QuickModels:
         if format not in ("parquet", "csv", "xlsx"):
             raise ValueError("Format not supported")
 
+        def load() -> DataFrame:
+            df = pd.read_parquet(path)
+            target_col = col_id.removeprefix("dataset_") if col_id else "id_external"
+            df = df.reset_index()
+            first_col = df.columns[0]
+            if first_col != target_col:
+                df.rename(columns={first_col: target_col}, inplace=True)
+            return df[[target_col] + [c for c in df.columns if c != target_col]]
+
+        # filtered export: one-off file, never cached
+        if labels:
+            df = pd.read_parquet(path) if format == "parquet" else load()
+            df = filter_prediction_labels(df, labels)
+            return serve_temp_export(
+                df, format, f"{file_name}.filtered.{format}", self.path.joinpath(name)
+            )
+
         if format == "parquet":
             return FileResponse(path=path, filename=file_name)
 
@@ -437,13 +372,7 @@ class QuickModels:
         out_name = f"{file_name}.{ext}"
         out_path = self.path.joinpath(name).joinpath(out_name)
         if not out_path.exists() or out_path.stat().st_mtime < path.stat().st_mtime:
-            df = pd.read_parquet(path)
-            target_col = col_id.removeprefix("dataset_") if col_id else "id_external"
-            df = df.reset_index()
-            first_col = df.columns[0]
-            if first_col != target_col:
-                df.rename(columns={first_col: target_col}, inplace=True)
-            df = df[[target_col] + [c for c in df.columns if c != target_col]]
+            df = load()
             if format == "csv":
                 df.to_csv(out_path, index=False)
             else:
@@ -488,7 +417,7 @@ class QuickModels:
         col_label: str | None = None,
         col_text: str | None = None,
         statistics: list[str] | None = None,
-    ) -> None:
+    ) -> str:
         """
         Start the predicting process for a specific model
         """
@@ -496,42 +425,32 @@ class QuickModels:
             raise NotFoundError("The model does not exist")
         sm = self.get(name)
         file_name = f"predict_{dataset}.parquet"
-        unique_id = self.queue.add_task(
-            "prediction",
-            self.project_slug,
-            PredictMLMultiClass(
-                model=sm.model,
-                df=df,
-                col_dataset=col_dataset,
-                col_features=cols_features,
-                col_label=col_label,
-                path=self.path.joinpath(name),
-                file_name=file_name,
-                statistics=statistics,
-                col_text=col_text,
-                exclude_labels=sm.exclude_labels,
-            ),
-            queue="cpu",
-        )
-        self.computing.append(
-            QuickModelComputing(
-                user=username,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="predict_quickmodel",
-                status="predicting",
-                name=name,
-                dataset=dataset,
-                features=sm.features,
-                scheme=sm.scheme,
-                model_type=sm.model_type,
-                model_params=sm.model_params,
-                labels=sm.labels,
-            )
-        )
-        print("Predicting process started")
 
-    def predict_on_dataset(
+        # write df on disk on a temporary file read by the worker
+        path_df = self.path.joinpath(name, "predict_ml_" + uuid.uuid4().hex + ".parquet")
+        df.to_parquet(path_df)
+
+        # queue celery task (the worker loads model.pkl from the model directory)
+        inputs = PredictMLTaskInputs(
+            user=username,
+            path=self.path.joinpath(name),
+            path_df=path_df,
+            project_slug=self.project_slug,
+            model_name=name,
+            col_dataset=col_dataset,
+            col_features=cols_features,
+            col_label=col_label,
+            file_name=file_name,
+            statistics=statistics,
+            col_text=col_text,
+            exclude_labels=sm.exclude_labels,
+        )
+
+        del df
+        print("Predicting process started")
+        return self.task_registry.start_task(PredictMLTask.name, inputs)
+
+    def get_predict_on_dataset_task(
         self,
         name: str,
         username: str,
@@ -546,9 +465,9 @@ class QuickModels:
         """
         sm = self._get_sm_for_predict(name)
         data = self._dataset_texts(dataset)
-        return self._enqueue_predict_with_features(sm, username, dataset, data)
+        return self._get_predict_with_features_task(sm, username, dataset, data)
 
-    def predict_on_external_dataset(
+    def get_predict_on_external_dataset_task(
         self,
         name: str,
         username: str,
@@ -593,7 +512,7 @@ class QuickModels:
                 f"Duplicate values in id column '{external_dataset.id}' — ids must be unique"
             )
 
-        return self._enqueue_predict_with_features(sm, username, "external", texts)
+        return self._get_predict_with_features_task(sm, username, "external", texts)
 
     def mark_prediction_done(self, name: str, dataset: str) -> None:
         """
@@ -622,7 +541,7 @@ class QuickModels:
             raise ValueError(f"Quickmodel '{name}' has no features attached")
         return sm
 
-    def _enqueue_predict_with_features(
+    def _get_predict_with_features_task(
         self,
         sm: QuickModelComputed,
         username: str,
@@ -630,63 +549,36 @@ class QuickModels:
         data: pd.Series,
     ) -> str:
         """
-        Shared queue-insertion path for `predict_on_dataset` and
+        Shared dispatch path for `predict_on_dataset` and
         `predict_on_external_dataset`. Builds the PredictWithFeatures
         task, wires the progress callable, and registers a
         `QuickModelComputing` entry so the frontend can render a bar.
         """
         assert self.features is not None
-        specs = self.features.build_compute_specs(sm.features, data)
+        specs, data_path = self.features.build_compute_specs(sm.features, data)
 
-        task = PredictWithFeatures(
+        task_inputs = PredictWithFeaturesTaskInputs(
+            user=username,
+            project_slug=self.project_slug,
+            name=sm.name,
+            dataset=dataset,
             specs=specs,
+            data_path=data_path,
             path_process=self.features.path_all.parent,
             path_models=self.features.path_models,
             language=self.features.lang,
-            quickmodel=sm,
-            path_output=self.path.joinpath(sm.name),
+            path_quickmodel=self.path.joinpath(sm.name),
             file_name=f"predict_{dataset}.parquet",
         )
-        unique_id = self.queue.add_task(
-            "predict_with_features", self.project_slug, task, queue="cpu"
-        )
 
-        progress_path = self.features.path_all.parent.joinpath(unique_id)
-
-        def get_progress() -> float | None:
-            try:
-                if not progress_path.exists():
-                    return None
-                raw = progress_path.read_text().strip()
-                return float(raw) if raw else 0.0
-            except (OSError, ValueError):
-                return None
-
-        self.computing.append(
-            QuickModelComputing(
-                user=username,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="predict_with_features",
-                status="predicting",
-                name=sm.name,
-                dataset=dataset,
-                features=sm.features,
-                scheme=sm.scheme,
-                model_type=sm.model_type,
-                model_params=sm.model_params,
-                labels=sm.labels,
-                get_progress=get_progress,
-            )
-        )
-        return unique_id
+        return self.task_registry.start_task(PredictWithFeaturesTask.name, task_inputs)
 
     def _dataset_texts(self, dataset: str) -> pd.Series:
         """
         Assemble the input series consumed by feature computation for
         the requested dataset.
 
-        For "all" we read `path_data_all` directly and index the series
+        For "all" we read `path_data_all` (plus imported elements) and index the series
         by `id_external` so the saved prediction parquet carries a
         meaningful row id (the CSV/xlsx exporter then promotes it to a
         first-position column named after `col_id`, matching the shape
@@ -697,6 +589,16 @@ class QuickModels:
             df = pd.read_parquet(self.features.path_all, columns=["id_external", "text"])
             series = df["text"]
             series.index = df["id_external"].astype(str)
+            # add imported elements (only present in the split files), as for BERT
+            data = self.features.data
+            for subset in (data.train, data.valid, data.test):
+                if subset is None or not {"id_external", "text"}.issubset(subset.columns):
+                    continue
+                extra = subset["text"].copy()
+                extra.index = subset["id_external"].astype(str)
+                extra = extra[~extra.index.isin(series.index)]
+                if not extra.empty:
+                    series = pd.concat([series, extra])
             series.index.name = "id_external"
             return series
         if dataset == "annotable":

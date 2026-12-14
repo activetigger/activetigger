@@ -1,17 +1,15 @@
-import MDEditor from '@uiw/react-md-editor';
 import classNames from 'classnames';
 import { truncate } from 'lodash';
-import { FC, useState } from 'react';
-import { Modal } from 'react-bootstrap';
+import { FC } from 'react';
 import { FaBookOpen, FaRegTrashAlt } from 'react-icons/fa';
 import { HiOutlineEye, HiOutlineViewGrid } from 'react-icons/hi';
 import { HiOutlineTableCells } from 'react-icons/hi2';
+import { LuPlus } from 'react-icons/lu';
 import { Link, useParams } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
-import { useGetSchemeCodebook } from '../../core/api';
 import { useAppContext } from '../../core/useAppContext';
 import { useAnnotationSessionHistory } from '../../core/useHistory';
-import { displayTime } from '../../core/utils';
+import { displayTime, parseServerTime } from '../../core/utils';
 import { ElementHistoryPoint } from '../../types';
 import { AnnotationIcon, NoAnnotationIcon } from '../Icons';
 import { ImageThumbnailImagexp } from '../ImageThumbnailImagexp';
@@ -35,7 +33,7 @@ const AnnotationHistoryEntry: FC<{
 }> = ({ elementHistoryPoint, isImageKind }) => {
   const { projectName, elementId: currentElementId } = useParams();
 
-  const date = elementHistoryPoint.time ? new Date(elementHistoryPoint.time) : undefined;
+  const date = elementHistoryPoint.time ? parseServerTime(elementHistoryPoint.time) : undefined;
   const now = new Date();
   const sameDay = date
     ? now.getDate() === date.getDate() &&
@@ -128,17 +126,15 @@ const AnnotationHistoryTable: FC<{ items: ElementHistoryPoint[]; isImageKind?: b
   );
 };
 
-export const AnnotationHistoryList: FC = () => {
+export const AnnotationHistoryList: FC<{
+  onShowCodebook: () => void;
+  onAddLabel?: () => void;
+}> = ({ onShowCodebook, onAddLabel }) => {
   const { appContext, setAppContext } = useAppContext();
-  const { history, phase, currentProject, currentScheme, displayConfig } = appContext;
+  const { history, phase, currentProject, displayConfig } = appContext;
   const isImageKind = currentProject?.params.kind === 'image';
 
   const { clearAnnotationSessionHistory } = useAnnotationSessionHistory();
-  const [showCodebook, setShowCodebook] = useState(false);
-  const { codebook } = useGetSchemeCodebook(
-    currentProject?.params.project_slug || null,
-    currentScheme || null,
-  );
 
   const toggleViewMode = () => {
     setAppContext((prev) => ({
@@ -198,22 +194,15 @@ export const AnnotationHistoryList: FC = () => {
         >
           <HiOutlineEye size={20} />
         </button>
-        <button
-          className="btn btn-link p-0"
-          onClick={() => setShowCodebook(true)}
-          title="Show codebook"
-        >
+        <button className="btn btn-link p-0" onClick={onShowCodebook} title="Show codebook">
           <FaBookOpen size={18} />
         </button>
+        {onAddLabel && (
+          <button className="btn btn-link p-0" onClick={onAddLabel} title="Add a new label (n)">
+            <LuPlus size={20} />
+          </button>
+        )}
       </div>
-      <Modal show={showCodebook} onHide={() => setShowCodebook(false)} size="xl">
-        <Modal.Header closeButton>
-          <Modal.Title>Codebook</Modal.Title>
-        </Modal.Header>
-        <Modal.Body data-color-mode="light">
-          <MDEditor.Markdown source={codebook || ''} style={{ backgroundColor: 'transparent' }} />
-        </Modal.Body>
-      </Modal>
       {displayConfig.displayFormat === 'cards' ? (
         <div className="annotation-history">
           {filteredHistory.map((historyPoint, i) => {

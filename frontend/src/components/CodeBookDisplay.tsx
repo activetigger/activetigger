@@ -1,17 +1,11 @@
 import { FC, useEffect, useState } from 'react';
 
 import { marked } from 'marked';
-import {
-  useDeleteMessage,
-  useGetCodebookMessages,
-  useGetSchemeCodebook,
-  usePostSchemeCodebook,
-} from '../core/api';
+import { useDeleteMessage, useGetCodebookMessages, useGetSchemeCodebook } from '../core/api';
 
-import { CodebookManagement } from '../components/CodeBookManagement';
+import { CodebookModal } from './CodebookModal';
 
 import MDEditor from '@uiw/react-md-editor';
-import { Modal } from 'react-bootstrap';
 import { FaBookOpen, FaCloudDownloadAlt, FaRegTrashAlt } from 'react-icons/fa';
 import { MdDriveFileRenameOutline } from 'react-icons/md';
 
@@ -27,7 +21,7 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
   canEdit,
 }) => {
   // get codebook
-  const { codebook, time, reFetchCodebook } = useGetSchemeCodebook(
+  const { codebook, reFetchCodebook } = useGetSchemeCodebook(
     projectSlug || null,
     currentScheme || null,
   );
@@ -39,23 +33,15 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
     await deleteMessage(id);
     reFetchCodebookMessages();
   };
-  // hooks and states to modify the codebook
-  const { postCodebook } = usePostSchemeCodebook(projectSlug || null, currentScheme || null);
-  const [modifiedCodebook, setModifiedCodebook] = useState<string | undefined>(undefined);
+  const [showCodebookModal, setShowCodebookModal] = useState(false);
 
-  // reset modified codebook when scheme changes
+  // close the editor when scheme changes
   useEffect(() => {
-    setModifiedCodebook(undefined);
+    setShowCodebookModal(false);
   }, [currentScheme]);
 
-  const saveCodebook = async () => {
-    await postCodebook(modifiedCodebook || '', time || '');
-    setModifiedCodebook(undefined);
-    reFetchCodebook();
-  };
+  const openEditor = () => setShowCodebookModal(true);
 
-  // open codebook edition
-  const [showCodebookModal, setShowCodebookModal] = useState(false);
   const openAsHTML = () => {
     const htmlContent = `
     <html>
@@ -97,14 +83,7 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
           <span style={{ fontWeight: 'bold' }}>📘 Guidelines</span>
           {canEdit && (
             <div id="edit-buttons-group" role="group">
-              <button
-                onClick={() => {
-                  setModifiedCodebook(undefined);
-                  setShowCodebookModal(true);
-                }}
-                title="Edit codebook"
-                className="btn btn-link p-0"
-              >
+              <button onClick={openEditor} title="Edit codebook" className="btn btn-link p-0">
                 <MdDriveFileRenameOutline size={20} />
               </button>
               <button onClick={openAsHTML} title="Open" className="btn btn-link p-0">
@@ -173,29 +152,15 @@ export const CodebookDisplay: FC<CodebookDisplayProps> = ({
         </div>
       </div>
 
-      <Modal
+      <CodebookModal
         show={showCodebookModal}
-        onHide={() => {
-          setShowCodebookModal(false);
-          saveCodebook();
-        }}
-        id="codebook-modal"
-        size="xl"
-      >
-        <Modal.Header closeButton>
-          <Modal.Title>Edit your current codebook</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <CodebookManagement
-            codebook={codebook}
-            time={time}
-            modifiedCodebook={modifiedCodebook}
-            setModifiedCodebook={setModifiedCodebook}
-            saveCodebook={saveCodebook}
-            callbackOnClose={setShowCodebookModal}
-          />
-        </Modal.Body>
-      </Modal>
+        onHide={() => setShowCodebookModal(false)}
+        projectSlug={projectSlug || null}
+        currentScheme={currentScheme || null}
+        canEdit={canEdit}
+        startInEdit
+        onSaved={reFetchCodebook}
+      />
     </>
   );
 };

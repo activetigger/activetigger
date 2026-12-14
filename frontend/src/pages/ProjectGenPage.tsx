@@ -21,6 +21,7 @@ import {
 } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
 import { useAuth } from '../core/useAuth';
+import { readProgress } from '../core/utils';
 import { GeneratedRow, GenPipeline } from '../types';
 
 interface GeneratedTableRow {
@@ -316,7 +317,7 @@ export const GenPage: FC = () => {
                       <PulseLoader />
                       <span>
                         Generating with <b>{training?.pipeline_name}</b> — progress{' '}
-                        {training?.progress ?? 0}%
+                        {Math.round(readProgress(training?.progress).value ?? 0)}%
                       </span>
                       <button
                         className="btn btn-danger"

@@ -31,11 +31,11 @@ export const DisplayScoresMenu: FC<DisplayScoresMenuPropos> = ({
   // Ensure currentScore is still valid when scores change
   useEffect(() => {
     if (!scoreKeys.includes(currentScore)) {
-      setCurrentScore(Object.keys(scoreKeys)[0] || '');
+      setCurrentScore(scoreKeys[0] || '');
     }
   }, [scores, currentScore, allowedScores, scoreKeys]);
 
-  if (!scores || Object.keys(scores).length === 0) {
+  if (!scores || scoreKeys.length === 0) {
     return <div>No scores available</div>;
   }
 

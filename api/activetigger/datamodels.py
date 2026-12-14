@@ -1,12 +1,15 @@
 import datetime
 import re
+from dataclasses import dataclass
 from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Callable, Literal, Optional
+from typing import Annotated, Any, Callable, Generic, Literal, TypedDict, TypeVar
 
 from pandas import DataFrame
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 from sklearn.base import BaseEstimator
+from task_manager.task_input import TaskInputs
+from task_manager.task_names import TaskNames
 
 # Data model to use of the API
 
@@ -14,6 +17,19 @@ from sklearn.base import BaseEstimator
 # Used as a Pydantic constraint
 
 MODEL_NAME_PATTERN = r"^[A-Za-z0-9_\-]{1,64}$"
+
+
+class TaskProgressState(TypedDict):
+    progress: float
+    progress_label: str | None
+
+
+class ErrorDetailModel(BaseModel):
+    """
+    Body of an error response
+    """
+
+    detail: str
 
 
 class ChangePasswordModel(BaseModel):
@@ -51,34 +67,6 @@ class PredictedLabel(BaseModel):
     entropy: float | None = None
 
 
-class QueueTaskModel(BaseModel):
-    """
-    Task in the queue
-    """
-
-    unique_id: str
-    kind: str
-    project_slug: str
-    state: str
-    future: Optional[Any] = None  # Future object from concurrent.futures
-    event: Any = None  # Event object for signaling
-    starting_time: datetime.datetime
-    running_since: Optional[datetime.datetime] = None
-    queue: str
-    task: Callable[..., Any] | None
-
-
-class QueueStateTaskModel(BaseModel):
-    """
-    Task in the queue with state
-    """
-
-    unique_id: str
-    kind: str
-    state: str
-    exception: Any = None
-
-
 class ProjectBaseModel(BaseModel):
     """
     Parameters of a project to save in the database
@@ -97,6 +85,9 @@ class ProjectBaseModel(BaseModel):
     # data file as a staged chunked upload (see activetigger.uploads);
     upload_id: str | None = None
     filename: str | None = None
+    # image projects: optional metadata table (staged upload), matched on the file name
+    metadata_upload_id: str | None = None
+    metadata_filename: str | None = None
     dir: Path | None = None
     embeddings: list[str] = []
     n_skip: int = 0
@@ -126,6 +117,9 @@ class ProjectModel(ProjectBaseModel):
 
     project_slug: str
     all_columns: list[str] | None = None
+    # image projects created with a metadata table: what could not be matched
+    n_images_without_metadata: int | None = None
+    n_metadata_rows_without_image: int | None = None
 
 
 class AnnotationsDataModel(BaseModel):
@@ -139,6 +133,18 @@ class AnnotationsDataModel(BaseModel):
     scheme: str
     upload_id: str
     filename: str | None = None
+    train_only: bool = True  # False: train, valid and test
+
+
+class AnnotationsImportOutModel(BaseModel):
+    """
+    Number of annotations imported per dataset
+    """
+
+    train: int = 0
+    valid: int = 0
+    test: int = 0
+    unmatched: int = 0  # annotated rows of the file without element in the project
 
 
 class EvalSetDataModel(BaseModel):
@@ -190,6 +196,7 @@ class EvalSetImageModel(BaseModel):
     col_id: str | None = None
     col_label: str | None = None
     scheme: str | None = None
+    cols_label: list[str] = []  # each column name must match an existing scheme name
 
 
 class ActionModel(str, Enum):
@@ -385,10 +392,10 @@ class LMParametersModel(BaseModel):
     Parameters for bertmodel training
     """
 
-    batchsize: int = 4
+    batchsize: int = 16
     gradacc: float = 1
-    epochs: int = 3
-    lrate: float = 5e-05
+    epochs: int = 5
+    lrate: float = 3e-05
     wdecay: float = 0.01
     best: bool = True
     eval: int = 10
@@ -746,17 +753,6 @@ class GenRunOut(BaseModel):
     time: datetime.datetime
 
 
-class GenRunSummary(BaseModel):
-    """
-    Returned by the generation task
-    """
-
-    run_id: int
-    n_elements: int
-    n_na: int
-    interrupted: bool = False
-
-
 class BertopicParamsModel(BaseModel):
     """
     Parameters for BERTopic model
@@ -777,7 +773,7 @@ class BertopicParamsModel(BaseModel):
     embedding_model: str | None = "all-MiniLM-L6-v2"
     embedding_batch_size: int = 32
     filter_text_length: int = 2
-    input_datasets: str = "train"
+    input_datasets: Literal["train", "all_sets", "complete"] = "train"
     existing_feature: str | None = None
 
 
@@ -828,9 +824,54 @@ class ProjectUpdateModel(BaseModel):
     add_n_train: int | None = None
 
 
+ProjectStatus = Literal["up", "down", "creating", "duplicating", "not existing"]
+
 # --------------------
 # CLASS FOR COMPUTING
 # --------------------
+
+TaskInputsGeneric = TypeVar("TaskInputsGeneric", bound=TaskInputs)
+
+
+# ongoing Celery Task representation
+class TaskComputing(BaseModel, Generic[TaskInputsGeneric]):
+    id: str
+    callback_id: str | None = None  # callback task id
+    kind: TaskNames  # from task name in celery
+    user: str  # duplicated from input
+    project_slug: str | None  # duplicated from input
+    inputs: TaskInputsGeneric
+    stopping: bool = False  # stop requested
+    claimed: bool = False  # a callback is processing its result
+    # abortable_celery_task: bool | None = None # can be deduce from name > celery_app registry > class isinstance(Abortable)
+    # temp_files should be registered in the Task class
+
+
+class EventsModel(BaseModel):
+    events: dict[str, dict[str, str | None]]
+
+
+TaskEndedReason = Literal["finished", "stopped", "lost", "error"]
+
+
+@dataclass(frozen=True)
+class TaskEndedEvent:
+    computing_task: TaskComputing
+    reason: TaskEndedReason = "finished"
+    # only meaningful for reason="lost": human-readable diagnosis
+    error_message: str | None = None
+    # only meaningful for reason="finished": worker-reported events
+    events: EventsModel | None = None
+
+
+TaskEndObserver = Callable[[TaskEndedEvent], None]
+
+
+class OrchestratorTasks(BaseModel):
+    # tasks without a project, keyed by id
+    orchestrator_tasks: dict[str, TaskComputing]
+    # projects tasks keyed by project slug and id
+    projects_tasks: dict[str, dict[str, TaskComputing]]
 
 
 class ProcessComputing(BaseModel):
@@ -838,6 +879,13 @@ class ProcessComputing(BaseModel):
     unique_id: str
     time: datetime.datetime
     kind: str
+    abortable_celery_task: bool | None = None
+    # files handed to the worker, removed by the API with the process
+    temp_files: list[Path] = []
+
+
+class ExtendFeaturesComputing(ProcessComputing):
+    pass
 
 
 class UpdateComputing(ProcessComputing):
@@ -847,17 +895,16 @@ class UpdateComputing(ProcessComputing):
 class LMComputing(ProcessComputing):
     model_name: str
     status: str
-    scheme: Optional[str] = None
-    dataset: Optional[str] = None
-    get_progress: Callable[[], float | None] | None = None
+    scheme: str | None = None
+    dataset: str | None = None
     params: dict[str, Any] | None = None
     training_kind: str
 
 
 class LMComputingOutModel(BaseModel):
     name: str
-    status: str
-    progress: float | None = None
+    status: Literal["training", "predicting"]
+    progress: TaskProgressState | None = None
     loss: dict[str, dict] | None = None
     epochs: float | None = None
 
@@ -907,7 +954,6 @@ class PromptSimilarityComputing(ProcessComputing):
     text: str
     feature_name: str
     dataset: str
-    get_progress: Callable[[], float | None] | None = None
 
 
 class PromptInModel(BaseModel):
@@ -925,17 +971,6 @@ class PromptOutModel(BaseModel):
     computed_datasets: list[str] = []
 
 
-class GenerationComputing(ProcessComputing):
-    kind: Literal["generation"]
-    project: str
-    run_id: int
-    pipeline_id: int
-    pipeline_name: str
-    number: int
-    dataset: str = "train"
-    get_progress: Callable[[], float | None] | None = None
-
-
 class BertopicComputing(ProcessComputing):
     kind: Literal["bertopic"]
     name: str
@@ -944,7 +979,6 @@ class BertopicComputing(ProcessComputing):
     col_text: str | None
     parameters: BertopicParamsModel
     force_compute_embeddings: bool
-    get_progress: Callable[[], str | float | None] | None = None
 
 
 class QuickModelInModel(BaseModel):
@@ -985,7 +1019,6 @@ class QuickModelComputing(ProcessComputing):
     exclude_labels: list[str] = []
     test_size: float = 0.2
     retrain: bool = False
-    get_progress: Callable[[], float | None] | None = None
 
 
 class QuickModelComputed(BaseModel):
@@ -1046,7 +1079,7 @@ class GenerationComputingOut(BaseModel):
     run_id: int
     pipeline_id: int
     pipeline_name: str
-    progress: float | None
+    progress: TaskProgressState | None
 
 
 class TableOutModel(BaseModel):
@@ -1101,6 +1134,7 @@ class ProjectSummaryModel(BaseModel):
     created_at: str
     size: float | None = None
     last_activity: str | None = None
+    n_users: int = 1
 
 
 class AvailableProjectsModel(BaseModel):
@@ -1270,9 +1304,15 @@ class BERTopicDescriptionModel(BaseModel):
     time: str
 
 
+class TrainingState(TypedDict):
+    name: str
+    status: Literal["training"]
+    progress: TaskProgressState | None
+
+
 class BertopicProjectStateModel(BaseModel):
     available: dict[str, BERTopicDescriptionModel]
-    training: dict[str, dict[str, str | int | float | None]]
+    training: dict[str, TrainingState]
     bindable_features: list[str]
 
 
@@ -1312,6 +1352,8 @@ class ProjectStateModel(BaseModel):
     errors: list[list]
     memory: float | None = None
     last_activity: str | None = None
+    # rows of the corpus in no dataset, that can be added to the trainset
+    n_available: int | None = None
 
 
 class ProjectDescriptionModel(BaseModel):
@@ -1347,14 +1389,6 @@ class WaitingModel(BaseModel):
 
     detail: str
     status: str = "waiting"
-
-
-class ApiErrorModel(BaseModel):
-    """
-    Error payload of the API (documented in the OpenAPI schema)
-    """
-
-    detail: str
 
 
 class DocumentationModel(BaseModel):
@@ -1450,6 +1484,7 @@ class ServerStateModel(BaseModel):
     memory: dict
     disk: dict
     mail_available: bool
+    allow_export: bool = True
     messages: list[MessagesOutModel]
 
 
@@ -1483,14 +1518,8 @@ class TrainMLResults(BaseModel):
     statistics_cv10: MLStatisticsModel | None = None
 
 
-class EventsModel(BaseModel):
+class EventsDict(TypedDict):
     events: dict[str, dict[str, str | None]]
-
-
-class ReturnTaskPredictModel(BaseModel):
-    path: str
-    metrics: dict[str, MLStatisticsModel] | None = None
-    events: EventsModel | None = None
 
 
 class ModelScoresModel(BaseModel):
@@ -1527,6 +1556,16 @@ class UserStatistics(BaseModel):
     annotation_activity: list[UserActivityPointModel] = []
 
 
+class ElementPredictionModel(BaseModel):
+    """
+    Prediction of a model on a single element
+    """
+
+    prediction: list[str]
+    probabilities: dict[str, float]
+    entropy: float
+
+
 class TextDatasetModel(BaseModel):
     """
     External dataset for prediction
@@ -1540,15 +1579,6 @@ class TextDatasetModel(BaseModel):
     path: Path | None = None
 
 
-class ProjectCreatingModel(BaseModel):
-    project_slug: str
-    username: str
-    unique_id: str
-    time: datetime.datetime
-    kind: str
-    status: str
-
-
 class TopicsOutModel(BaseModel):
     Topic: int
     Name: str
@@ -1558,7 +1588,7 @@ class TopicsOutModel(BaseModel):
 
 
 class BertopicOutModelParameters(BaseModel):
-    bertopic_params: ComputeBertopicModel
+    bertopic_params: BertopicParamsModel
     col_text: str
     col_id: str | None
     name: str
@@ -1710,12 +1740,10 @@ class PrepareSplitModel(BaseModel):
     chunk_size: int | None = None
     regex_pattern: str | None = None
     granularity: Literal["sentence", "paragraph"] | None = None
-    language: str | None = None
     min_chars: int = 10
     drop_duplicates: bool = False
     remove_html: bool = False
     remove_urls: bool = False
-    force_unique_id: bool = False
 
 
 class PrepareTaskModel(BaseModel):

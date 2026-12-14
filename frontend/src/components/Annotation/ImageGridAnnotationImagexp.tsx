@@ -255,7 +255,10 @@ export const ImageGridAnnotationImagexp: FC<ImageGridAnnotationImagexpProps> = (
                 key={el.element_id}
                 className={classNames('image-grid-cell', selected.has(el.element_id) && 'selected')}
                 onClick={() => toggleSelected(el.element_id)}
-                title={el.element_id}
+                title={[
+                  el.element_id,
+                  ...Object.entries(el.context || {}).map(([k, v]) => `${k}: ${v}`),
+                ].join('\n')}
               >
                 <ImageThumbnailImagexp
                   projectSlug={projectSlug}

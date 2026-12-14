@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from activetigger.datamodels import AnnotationModel, UserModel
 from activetigger.db import DBException
-from activetigger.db.models import Annotations, Auths, Logs, Projects, Users
+from activetigger.db.models import NOT_RENAME, Annotations, Auths, Logs, Projects, Users
 
 
 class UsersService:
@@ -138,6 +138,7 @@ class UsersService:
                 .where(
                     Annotations.user_name == username,
                     Annotations.annotation.is_not(None),
+                    NOT_RENAME,
                 )
             ).scalar_one()
             return int(count)
@@ -149,7 +150,7 @@ class UsersService:
         with self.SessionMaker() as session:
             rows = session.execute(
                 select(Annotations.time)
-                .where(Annotations.user_name == username)
+                .where(Annotations.user_name == username, NOT_RENAME)
                 .order_by(Annotations.time.desc())
                 .limit(limit)
             ).all()
@@ -178,12 +179,17 @@ class UsersService:
             ).all()
             return list(set([row[0] for row in result]))
 
-    def get_user_by_mail(self, mail: str) -> str:
+    def get_user_by_mail(self, mail: str) -> str | None:
+        """
+        Active user holding a contact email, if any
+        """
         with self.SessionMaker() as session:
-            user = session.scalars(select(Users).filter_by(contact=mail)).first()
-            if user is None:
-                raise DBException(f"User with mail {mail} not found")
-            return user.user_name
+            return session.scalars(
+                select(Users.user_name).where(
+                    func.lower(Users.contact) == mail.strip().lower(),
+                    Users.deactivated.is_(None),
+                )
+            ).first()
 
     def get_project_users_last_annotation(self, project_slug: str) -> dict[str, AnnotationModel]:
         """
@@ -197,7 +203,7 @@ class UsersService:
                     .over(partition_by=Annotations.user_name, order_by=Annotations.time.desc())
                     .label("rnk"),
                 )
-                .where(Annotations.project_slug == project_slug)
+                .where(Annotations.project_slug == project_slug, NOT_RENAME)
                 .subquery()
             )
 

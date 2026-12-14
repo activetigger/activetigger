@@ -2,17 +2,26 @@ import json
 import os
 import shutil
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional, Tuple, cast
+from typing import Any, Literal, Tuple, cast
 
 import pandas as pd
 from fastapi.responses import FileResponse
 from pandas import DataFrame
+from task_manager.active_tigger_task import QueueName
+from task_manager.tasks.predict_bert_task import (
+    PredictBertTask,
+    PredictBertTaskInputs,
+)
+from task_manager.tasks.train_bert_task import TrainBertTask, TrainBertTaskInputs
+from task_manager.tasks.train_image_task import TrainImageTaskInputs
 
 import activetigger.functions as functions
 from activetigger.config import config
 from activetigger.datamodels import (
+    ElementPredictionModel,
     LanguageModelsProjectStateModel,
     LMComputing,
     LMComputingOutModel,
@@ -22,15 +31,14 @@ from activetigger.datamodels import (
     ModelInformationsModel,
     ModelScoresModel,
     StaticFileModel,
+    TaskComputing,
     TextDatasetModel,
 )
 from activetigger.db.languagemodels import ModelsService
 from activetigger.db.manager import DatabaseManager
-from activetigger.errors import AlreadyExistsError, InvalidInputError, NotFoundError
+from activetigger.errors import AlreadyExistsError, NotFoundError
 from activetigger.functions import get_model_metrics
-from activetigger.queue_manager import Queue
-from activetigger.tasks.predict_bert import PredictBertMultiClass
-from activetigger.tasks.train_bert import TrainBert
+from activetigger.task_registry import TaskRegistry
 
 
 class LanguageModels:
@@ -40,8 +48,7 @@ class LanguageModels:
 
     project_slug: str
     path: Path
-    queue: Queue
-    computing: list
+    task_registry: TaskRegistry
     language_models_service: ModelsService
     db_manager: DatabaseManager
     base_models: list[dict[str, Any]]
@@ -52,15 +59,13 @@ class LanguageModels:
         self,
         project_slug: str,
         path: Path,
-        queue: Queue,
-        computing: list,
+        task_registry: TaskRegistry,
         db_manager: DatabaseManager,
         list_models: str | None = None,
     ) -> None:
         self.params_default = LMParametersModel()
         self.project_slug = project_slug
-        self.queue = queue
-        self.computing = computing
+        self.task_registry = task_registry
         self.language_models_service = db_manager.language_models_service
         self.path: Path = Path(path).joinpath("bert")
         self.cache_predictions = {}
@@ -72,22 +77,25 @@ class LanguageModels:
         # instead of raising (which would break every project open)
         self.base_models = [
             {
-                "name": "answerdotai/ModernBERT-base",
+                "name": "microsoft/deberta-v3-base",
                 "priority": 10,
                 "comment": "",
                 "language": "en",
+                "windows": 512,
             },
             {
-                "name": "camembert/camembert-base",
-                "priority": 0,
+                "name": "almanach/camembertav2-base",
+                "priority": 10,
                 "comment": "",
                 "language": "fr",
+                "windows": 1024,
             },
             {
-                "name": "flaubert/flaubert_base_cased",
-                "priority": 7,
+                "name": "jhu-clsp/mmBERT-base",
+                "priority": 8,
                 "comment": "",
-                "language": "fr",
+                "language": "multi",
+                "windows": 8192,
             },
         ]
         if list_models is not None and Path(list_models).exists():
@@ -138,15 +146,21 @@ class LanguageModels:
         """
 
         r = {
-            e.user: LMComputingOutModel(
-                name=e.model_name,
-                status=e.status,
-                progress=e.get_progress() if e.get_progress else None,
-                loss=self.get_loss(e.model_name),
-                epochs=e.params["epochs"] if e.params else None,
+            ct.user: LMComputingOutModel(
+                name=ct.inputs.model_name,
+                status=ct.inputs.status,
+                progress=self.task_registry.task_progress(ct.id),
+                loss=self.get_loss(ct.inputs.model_name),
+                epochs=ct.inputs.params.epochs
+                if isinstance(ct.inputs, TrainBertTaskInputs)
+                else None,
             )
-            for e in self.computing
-            if e.kind in ["bert", "train_bert", "predict_bert"]
+            for ct in cast(
+                list[TaskComputing[TrainBertTaskInputs | PredictBertTaskInputs]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["train_bert", "predict_bert"]
+                ),
+            )
         }
         return r
 
@@ -191,12 +205,6 @@ class LanguageModels:
         if errors:
             raise Exception(f"Problem to delete model files : {'; '.join(errors)}")
 
-    def current_user_processes(self, user: str) -> list[LMComputing]:
-        """
-        Get the user current processes
-        """
-        return [e for e in self.computing if e.user == user]
-
     def estimate_memory_use(self, model: str, kind: str = "train") -> int:
         """
         Estimate the GPU memory in Gb needed to train a model
@@ -204,9 +212,9 @@ class LanguageModels:
         TODO : implement
         """
         if kind == "train":
-            return 4
+            return 2
         if kind == "predict":
-            return 3
+            return 1
         return 0
 
     def start_training_process(
@@ -243,7 +251,6 @@ class LanguageModels:
             raise Exception(f"Less than {num_min_annotations} elements annotated")
 
         # name integrating the scheme & user + date
-        current_date = datetime.now(timezone.utc)
         model_name = name
 
         # check if a project not already exist
@@ -258,58 +265,46 @@ class LanguageModels:
         if params.gpu:
             mem = functions.get_gpu_memory_info()
             if self.estimate_memory_use(model_name, kind="train") > mem.available_memory:
+                print(
+                    f"needs estimation {self.estimate_memory_use(model_name, kind='train')} when we have {mem.available_memory} memory"
+                )
                 raise Exception("Not enough GPU memory available. Wait or reduce batch.")
+
+        # write df on disk on a temporary file
+        path_df = os.path.join(self.path, "train_bert_" + uuid.uuid4().hex + ".parquet")
+        df.to_parquet(path_df)
+        # prepare input payload
 
         # launch as a independant process
         if training_kind not in ["multilabel", "multiclass"]:
             raise Exception("training_kind must be multilabel or multiclass")
-        unique_id = self.queue.add_task(
-            "training",
-            project,
-            TrainBert(
-                path=self.path,
-                project_slug=project,
-                model_name=model_name,
-                df=df.copy(deep=True),
-                training_kind=training_kind,
-                scheme_labels=scheme_labels,
-                col_label=col_label,
-                col_text=col_text,
-                base_model=base_model,
-                params=params,
-                test_size=test_size,
-                loss=loss,
-                max_length=max_length,
-                auto_max_length=auto_max_length,
-                class_balance=class_balance,
-                class_min_freq=class_min_freq,
-                use_dichotomization=use_dichotomization,
-                label_for_dichotomization=label_for_dichotomization,
-            ),
-            queue="gpu",
+        trainBertInputs = TrainBertTaskInputs(
+            user=user,
+            path=self.path,
+            path_df=Path(path_df),
+            project_slug=project,
+            model_name=model_name,
+            training_kind=training_kind,
+            scheme=scheme,
+            scheme_labels=scheme_labels,
+            col_label=col_label,
+            col_text=col_text,
+            base_model=base_model,
+            params=params,
+            test_size=test_size,
+            loss=loss,
+            max_length=max_length,
+            auto_max_length=auto_max_length,
+            class_balance=class_balance,
+            class_min_freq=class_min_freq,
+            use_dichotomization=use_dichotomization,
+            label_for_dichotomization=label_for_dichotomization,
+            exclude_labels=exclude_labels or [],
         )
+        # queue celery task
+
         del df
-
-        # add flags in params
-        params = LMParametersDbModel(**params.model_dump(), exclude_labels=exclude_labels or [])
-
-        # Update the queue state
-        self.computing.append(
-            LMComputing(
-                user=user,
-                model_name=model_name,
-                unique_id=unique_id,
-                time=current_date,
-                kind="train_bert",
-                training_kind=training_kind,
-                status="training",
-                scheme=scheme,
-                dataset=None,
-                params=params.model_dump(),
-                get_progress=self.get_progress(model_name, status="training"),
-            )
-        )
-        return unique_id
+        return self.task_registry.start_task(TrainBertTask.name, trainBertInputs)
 
     def clean_files_valid(self, model_name: str, dataset: str):
         """
@@ -323,7 +318,7 @@ class LanguageModels:
         if (self.path.joinpath(model_name).joinpath(f"metrics_{dataset}.json")).exists():
             os.remove(self.path.joinpath(model_name).joinpath(f"metrics_{dataset}.json"))
 
-    def start_predicting_process(
+    def start_predicting_task(
         self,
         project_slug: str,
         name: str,
@@ -334,7 +329,6 @@ class LanguageModels:
         scheme_labels: list[str],
         col_label: str | None = None,
         batch_size: int = 32,
-        status: str = "predicting",
         statistics: list | None = None,
         path_data: Path | None = None,
         external_dataset: None | TextDatasetModel = None,
@@ -348,58 +342,94 @@ class LanguageModels:
         if not (self.path.joinpath(name)).exists():
             raise NotFoundError("The model does not exist")
 
-        # remove stale progress left by a previous run whose worker died
-        # before cleanup; otherwise the frontend shows the old percentage
-        stale_progress = self.path.joinpath(name).joinpath("progress_predict")
-        if stale_progress.exists():
-            stale_progress.unlink()
-
         # case of external loading
         if df is None and dataset not in ["all", "external"]:
             raise Exception("Dataframe is required for this dataset")
 
         file_name = f"predict_{dataset}.parquet"
 
-        # load the model
-        unique_id = self.queue.add_task(
-            "prediction",
-            project_slug,
-            PredictBertMultiClass(
-                path=self.path.joinpath(name),
-                dataset=dataset,
-                df=df,
-                training_kind=training_kind,
-                scheme_labels=scheme_labels,
-                col_text="text",
-                col_label=col_label,
-                col_id_external="id_external",
-                col_datasets="dataset",
-                basemodel=self.get_base_model(name),
-                file_name=file_name,
-                batch=batch_size,
-                statistics=statistics,
-                path_data=path_data,
-                external_dataset=external_dataset,
-                path_train=path_train,
-                path_valid=path_valid,
-                path_test=path_test,
-            ),
-            queue="gpu",
+        # write df on disk on a temporary file read by the worker
+        path_df = None
+        if df is not None:
+            path_df = self.path.joinpath(name, "predict_bert_" + uuid.uuid4().hex + ".parquet")
+            df.to_parquet(path_df)
+
+        # queue celery task
+        inputs = PredictBertTaskInputs(
+            path=self.path.joinpath(name),
+            user=user,
+            path_df=path_df,
+            project_slug=project_slug,
+            model_name=name,
+            dataset=dataset,
+            training_kind=training_kind,
+            scheme_labels=scheme_labels,
+            col_text="text",
+            col_label=col_label,
+            col_id_external="id_external",
+            col_datasets="dataset",
+            file_name=file_name,
+            batch=batch_size,
+            statistics=statistics,
+            path_data=path_data,
+            external_dataset=external_dataset,
+            path_train=path_train,
+            path_valid=path_valid,
+            path_test=path_test,
         )
-        self.computing.append(
-            LMComputing(
-                user=user,
-                model_name=name,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="predict_bert",
-                training_kind=training_kind,
-                dataset=dataset,
-                status=status,
-                get_progress=self.get_progress(name, status=status),
-            )
+
+        del df
+        return self.task_registry.start_task(PredictBertTask.name, inputs)
+
+    def predict_element(
+        self,
+        project_slug: str,
+        name: str,
+        user: str,
+        text: str,
+        training_kind: str,
+        scheme_labels: list[str],
+    ) -> ElementPredictionModel:
+        """
+        Predict a single text and wait for the result (cpu queue, nothing kept on disk)
+        """
+        path_model = self.path.joinpath(name)
+        if not path_model.exists():
+            raise NotFoundError("The model does not exist")
+
+        # one-row dataframe read by the regular prediction task
+        uid = uuid.uuid4().hex
+        path_df = path_model.joinpath(f"predict_element_in_{uid}.parquet")
+        path_out = path_model.joinpath(f"predict_element_{uid}.parquet")
+        DataFrame({"text": [text]}).to_parquet(path_df)
+        inputs = PredictBertTaskInputs(
+            path=path_model,
+            user=user,
+            path_df=path_df,
+            project_slug=project_slug,
+            model_name=name,
+            dataset="element",
+            training_kind=training_kind,
+            scheme_labels=scheme_labels,
+            col_text="text",
+            file_name=path_out.name,
+            batch=1,
+            device="cpu",
         )
-        return unique_id
+        try:
+            self.task_registry.run_task_sync(PredictBertTask.name, inputs, queue=QueueName.CPU)
+            row = pd.read_parquet(path_out).iloc[0]
+        finally:
+            path_df.unlink(missing_ok=True)
+            path_out.unlink(missing_ok=True)
+
+        # columns: labels, entropy, entropy-<label>, prediction, text
+        labels = list(row.index[: (len(row) - 3) // 2])
+        return ElementPredictionModel(
+            prediction=[label for label in str(row["prediction"]).split("|") if label],
+            probabilities={str(label): float(row[label]) for label in labels},
+            entropy=float(row["entropy"]),
+        )
 
     def rename(self, former_name: str, new_name: str) -> None:
         """
@@ -415,6 +445,10 @@ class LanguageModels:
         model_path = Path(model.path)
         new_path = model_path.parent / model_path.name.replace(former_name, new_name)
         os.rename(model_path, new_path)
+        # exported archive follows the model name
+        static = Path(config.data_path) / "projects" / "static" / self.project_slug
+        if (static / f"{former_name}.tar.gz").exists():
+            os.rename(static / f"{former_name}.tar.gz", static / f"{new_name}.tar.gz")
 
     def export_prediction(
         self,
@@ -422,9 +456,11 @@ class LanguageModels:
         file_name: str = "predict.parquet",
         format: str = "parquet",
         col_id: str | None = None,
+        labels: list[str] | None = None,
     ) -> FileResponse:
         """
-        Export predict file if exists
+        Export predict file if exists, optionally restricted to rows
+        predicted with one of `labels`
         """
         # get the prediction file
         path = self.path.joinpath(name).joinpath(file_name)
@@ -436,15 +472,7 @@ class LanguageModels:
         if format not in ("parquet", "csv", "xlsx"):
             raise Exception("Format not supported")
 
-        # parquet: serve the source file directly (no conversion)
-        if format == "parquet":
-            return FileResponse(path=path, filename=file_name)
-
-        # cache the converted file next to the source; regenerate only if stale
-        ext = "csv" if format == "csv" else "xlsx"
-        out_name = f"{file_name}.{ext}"
-        out_path = self.path.joinpath(name).joinpath(out_name)
-        if not out_path.exists() or out_path.stat().st_mtime < path.stat().st_mtime:
+        def load() -> DataFrame:
             df = pd.read_parquet(path)
             # rename id_external to original column name and move it to the first
             # position for consistency with other exports. For predictions on an
@@ -460,6 +488,25 @@ class LanguageModels:
             if target_col is not None and "id_external" in df.columns:
                 df.rename(columns={"id_external": target_col}, inplace=True)
                 df = df[[target_col] + [c for c in df.columns if c != target_col]]
+            return df
+
+        # filtered export: one-off file, never cached
+        if labels:
+            df = functions.filter_prediction_labels(load(), labels)
+            return functions.serve_temp_export(
+                df, format, f"{file_name}.filtered.{format}", self.path.joinpath(name)
+            )
+
+        # parquet: serve the source file directly (no conversion)
+        if format == "parquet":
+            return FileResponse(path=path, filename=file_name)
+
+        # cache the converted file next to the source; regenerate only if stale
+        ext = "csv" if format == "csv" else "xlsx"
+        out_name = f"{file_name}.{ext}"
+        out_path = self.path.joinpath(name).joinpath(out_name)
+        if not out_path.exists() or out_path.stat().st_mtime < path.stat().st_mtime:
+            df = load()
             if format == "csv":
                 df.to_csv(out_path, index=False)
             else:
@@ -480,32 +527,78 @@ class LanguageModels:
             path=f"{self.project_slug}/{name}.tar.gz",
         )
 
-    def add(self, element: LMComputing) -> None:
+    def add_training_result(
+        self,
+        computing_task: TaskComputing[TrainBertTaskInputs] | TaskComputing[TrainImageTaskInputs],
+    ):
+
+        # add flags in params
+        params = LMParametersDbModel(
+            **computing_task.inputs.params.model_dump(),
+            exclude_labels=computing_task.inputs.exclude_labels,
+        )
+        # add in database
+        self.language_models_service.add_model(
+            kind="bert",
+            name=computing_task.inputs.model_name,
+            user=computing_task.user,
+            project=self.project_slug,
+            scheme=computing_task.inputs.scheme or "default",
+            params=params.model_dump(),
+            path=str(self.path.joinpath(computing_task.inputs.model_name)),  # TODO refactor
+            status="trained",
+        )
+
+        # TODO test if the model is already compressed
+        self.language_models_service.set_model_params(
+            self.project_slug,
+            computing_task.inputs.model_name,
+            "compressed",
+            True,
+        )
+        print("Model trained")
+
+    def add_predicting_result(
+        self,
+        computing_task: TaskComputing[PredictBertTaskInputs],
+    ):
+        # update flag if prediction was on the annotable dataset
+        if computing_task.inputs.dataset == "annotable":
+            self.language_models_service.set_model_params(
+                self.project_slug,
+                computing_task.inputs.model_name,
+                flag="predicted",
+                value=True,
+            )
+        # update flag if prediction was on the complete dataset
+        if computing_task.inputs.dataset == "all":
+            self.language_models_service.set_model_params(
+                self.project_slug,
+                computing_task.inputs.model_name,
+                flag="predicted_all",
+                value=True,
+            )
+        # update flag if there is a prediction in an external dataset
+        if computing_task.inputs.dataset == "external":
+            self.language_models_service.set_model_params(
+                self.project_slug,
+                computing_task.inputs.model_name,
+                flag="predicted_external",
+                value=True,
+            )
+        print("Prediction finished")
+
+    def add(
+        self,
+        element: LMComputing,
+        status: Literal["training"] | Literal["testing"] | Literal["predicting"],
+    ) -> None:
         """
         Manage computed process for model
         """
-        if element.status == "training":
-            # add in database
-            self.language_models_service.add_model(
-                kind="bert",
-                name=element.model_name,
-                user=element.user,
-                project=self.project_slug,
-                scheme=element.scheme or "default",
-                params=element.params or {},
-                path=str(self.path.joinpath(element.model_name)),  # TODO refactor
-                status="trained",
-            )
 
-            # TODO test if the model is already compressed
-            self.language_models_service.set_model_params(
-                self.project_slug,
-                element.model_name,
-                "compressed",
-                True,
-            )
-            print("Model trained")
-        if element.status == "testing":
+        if status == "testing":
+            # TODO: looks like dead code
             self.language_models_service.set_model_params(
                 self.project_slug,
                 element.model_name,
@@ -513,32 +606,6 @@ class LanguageModels:
                 value=True,
             )
             print("Testing finished")
-        if element.status == "predicting":
-            # update flag if prediction was on the annotable dataset
-            if element.dataset == "annotable":
-                self.language_models_service.set_model_params(
-                    self.project_slug,
-                    element.model_name,
-                    flag="predicted",
-                    value=True,
-                )
-            # update flag if prediction was on the complete dataset
-            if element.dataset == "all":
-                self.language_models_service.set_model_params(
-                    self.project_slug,
-                    element.model_name,
-                    flag="predicted_all",
-                    value=True,
-                )
-            # update flag if there is a prediction in an external dataset
-            if element.dataset == "external":
-                self.language_models_service.set_model_params(
-                    self.project_slug,
-                    element.model_name,
-                    flag="predicted_external",
-                    value=True,
-                )
-            print("Prediction finished")
 
     def get_labels(self, model_name: str) -> list:
         """
@@ -547,28 +614,6 @@ class LanguageModels:
         with open(self.path.joinpath(model_name).joinpath("config.json"), "r") as f:
             r = json.load(f)
         return list(r["id2label"].values())
-
-    def get_progress(self, model_name, status: str) -> Callable[[], Optional[float]]:
-        """
-        Get progress when training
-        (different cases)
-        """
-        if status == "training":
-            path_model = self.path.joinpath(model_name).joinpath("progress_train")
-        elif status == "predicting":
-            path_model = self.path.joinpath(model_name).joinpath("progress_predict")
-        else:
-            raise InvalidInputError("Status not recognized")
-
-        def progress_predicting():
-            if path_model.exists():
-                r = path_model.read_text()
-                if r.strip() == "":
-                    r = 0
-                return float(r)
-            return None
-
-        return progress_predicting
 
     def get_loss(self, model_name) -> dict | None:
         now = time.time()

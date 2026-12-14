@@ -2,16 +2,21 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from task_manager.tasks.compute_lexicometrics_task import (
+    ComputeLexicometricsTask,
+    ComputeLexicometricsTaskInputs,
+)
+
+from activetigger.config import config
 from activetigger.datamodels import (
-    LexicometricsComputing,
     LexicometricsModel,
     LexicometricsParametersModel,
     LexicometricsProjectStateModel,
     LexicometricsStatisticsModel,
+    TaskComputing,
 )
 from activetigger.errors import AlreadyExistsError
-from activetigger.queue_manager import Queue
-from activetigger.tasks.compute_lexicometrics import ComputeLexicometrics
+from activetigger.task_registry import TaskRegistry
 
 
 class Lexicometrics:
@@ -22,15 +27,15 @@ class Lexicometrics:
     file so new statistics can be added later without a schema migration.
     """
 
+    project_slug: str
     path: Path
-    computing: list
-    queue: Queue
+    task_registry: TaskRegistry
     available: LexicometricsModel | None
 
-    def __init__(self, path: Path, computing: list, queue: Queue) -> None:
+    def __init__(self, project_slug: str, path: Path, task_registry: TaskRegistry) -> None:
+        self.project_slug = project_slug
         self.path = path
-        self.computing = computing
-        self.queue = queue
+        self.task_registry = task_registry
         self.available = None
         self.load()
 
@@ -68,51 +73,51 @@ class Lexicometrics:
         """
         Currently computing, keyed by username.
         """
-        return {e.user: "computing" for e in self.computing if e.kind == "lexicometrics"}
+        return {
+            e.user: "computing"
+            for e in self.task_registry.project_computing_tasks(
+                self.project_slug, kinds=["compute_lexicometrics"]
+            )
+        }
 
-    def compute(self, project_slug: str, username: str, language: str) -> None:
+    def start_compute_task(self, project_slug: str, username: str, language: str) -> str:
         """
-        Launch the lexicometrics computation in the queue.
+        Launch the lexicometrics computation as a celery task.
 
-        The task reads the train dataset from the project directory itself.
+        The worker reads the train dataset from the project directory itself.
         """
         if len(self.training()) > 0:
             raise AlreadyExistsError("Lexicometrics are already being computed")
 
         parameters = LexicometricsParametersModel(language=language)
-        unique_id = self.queue.add_task(
-            "lexicometrics",
-            project_slug,
-            ComputeLexicometrics(
-                path_data=self.path,
-                language=parameters.language,
-                tokenizer_name=parameters.tokenizer,
-                n_most_frequent=parameters.n_most_frequent,
-                tfidf_n_words=parameters.tfidf_n_words,
-                tfidf_n_docs_per_word=parameters.tfidf_n_docs_per_word,
-                tfidf_n_words_per_doc=parameters.tfidf_n_words_per_doc,
-                tfidf_min_term_freq=parameters.tfidf_min_term_freq,
-                tfidf_max_documents=parameters.tfidf_max_documents,
-            ),
-        )
-        self.computing.append(
-            LexicometricsComputing(
-                unique_id=unique_id,
-                user=username,
-                time=datetime.now(timezone.utc),
-                kind="lexicometrics",
-                parameters=parameters,
-            )
-        )
 
-    def add(self, element: LexicometricsComputing, results: dict) -> None:
+        task_inputs = ComputeLexicometricsTaskInputs(
+            project_slug=project_slug,
+            user=username,
+            path_data=self.path,
+            train_file=config.train_file,
+            language=parameters.language,
+            tokenizer_name=parameters.tokenizer,
+            n_most_frequent=parameters.n_most_frequent,
+            tfidf_n_words=parameters.tfidf_n_words,
+            tfidf_n_docs_per_word=parameters.tfidf_n_docs_per_word,
+            tfidf_n_words_per_doc=parameters.tfidf_n_words_per_doc,
+            tfidf_min_term_freq=parameters.tfidf_min_term_freq,
+            tfidf_max_documents=parameters.tfidf_max_documents,
+            parameters=parameters,
+        )
+        return self.task_registry.start_task(ComputeLexicometricsTask.name, task_inputs)
+
+    def add(
+        self, task_computing: TaskComputing[ComputeLexicometricsTaskInputs], results: dict
+    ) -> None:
         """
         Store statistics after computation.
         """
         self.available = LexicometricsModel(
             computed_at=datetime.now(timezone.utc).isoformat(),
-            user=element.user,
-            parameters=element.parameters,
+            user=task_computing.user,
+            parameters=task_computing.inputs.parameters,
             statistics=LexicometricsStatisticsModel(**results),
         )
         self._save()

@@ -56,6 +56,15 @@ else
   uv pip install --extra-index-url https://pypi.nvidia.com cuml-cu12
 fi
 
+# /api must be writable by the uid
+if [ ! -w /api ]; then
+  echo "ERROR: /api is not writable by uid $(id -u) (gid $(id -g))." >&2
+  echo "       The api/ directory of the clone is owned by $(stat -c '%u:%g' /api)." >&2
+  echo "       Set USER_ID/GROUP_ID in docker/.env to the owner of the clone (id -u / id -g)" >&2
+  echo "       and rebuild, or chown the clone to USER_ID:GROUP_ID (see README)." >&2
+  exit 1
+fi
+
 # Check for a config.yaml file in the api directory
 if [ ! -f /api/config.yaml ]; then
     if [ -f /api/config.yaml.sample ]; then
@@ -66,6 +75,22 @@ if [ ! -f /api/config.yaml ]; then
         echo "No config.yaml.sample found in activetigger/api. Please ensure your configuration is set as needed."
     fi
 fi
+
+# Launch workers
+uv run --no-sync watchmedo auto-restart \
+    --directory="./task_manager/src/task_manager/" \
+    --pattern="*.py" \
+    --recursive \
+    -- uv run --no-sync celery-worker-cpu &
+
+# Heavy tasks (training, embeddings, prediction) go to the GPU queue, consumed
+# by this single prefork worker (one child at a time, one task per child). It is started even
+# without a GPU: the tasks then run on CPU, still serialized.
+uv run --no-sync watchmedo auto-restart \
+  --directory="./task_manager/src/task_manager/" \
+  --pattern="*.py" \
+  --recursive \
+  -- uv run --no-sync celery-worker-gpu &
 
 # Launch the server
 echo "Launching API on port $API_PORT..."
@@ -85,7 +110,7 @@ else
   echo
   # Single worker is intentional: the orchestrator holds in-memory project state
   # and runs a background asyncio update loop. Heavy compute is offloaded to
-  # multiprocessing workers via queue_manager. --proxy-headers is required
+  # the celery workers started above. --proxy-headers is required
   # because nginx forwards X-Forwarded-* in front of the API.
   exec uv run --no-sync uvicorn activetigger.app.main:app \
     --host 0.0.0.0 \

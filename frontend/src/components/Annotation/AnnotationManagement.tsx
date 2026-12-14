@@ -1,24 +1,23 @@
 import { CSSProperties, FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaBookOpen } from 'react-icons/fa';
 import { HiOutlineEyeOff } from 'react-icons/hi';
-import { LuRefreshCw } from 'react-icons/lu';
+import { LuPlus, LuRefreshCw } from 'react-icons/lu';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   useAddAnnotation,
   useGetElementById,
   useGetNextElementId,
-  useGetSchemeCodebook,
   useStatistics,
 } from '../../core/api';
 import { useAppContext } from '../../core/useAppContext';
 import { ElementOutModel, PromptsProjectStateModel, SelectionConfig } from '../../types';
 
-import MDEditor from '@uiw/react-md-editor';
 import classNames from 'classnames';
 import { Modal } from 'react-bootstrap';
 import { useNotifications } from '../../core/notifications';
 import { useAnnotationSessionHistory } from '../../core/useHistory';
 import { isValidRegex } from '../../core/utils';
+import { CodebookModal } from '../CodebookModal';
 import { TagDisplayParameters } from '../TagDisplayParameters';
 import { DisplayProjection } from '../vizualisation/DisplayProjection';
 import { AnnotationHistoryList } from './AnnotationHistoryList';
@@ -27,6 +26,7 @@ import { ImageClassificationPanelImagexp } from './ImageClassificationPanelImage
 import { ImageGridAnnotationImagexp } from './ImageGridAnnotationImagexp';
 import { MulticlassInput } from './MulticlassInput';
 import { MultilabelInput } from './MultilabelInput';
+import { NewLabelModal } from './NewLabelModal';
 import { PromptsPanel } from './PromptsPanel';
 import { SelectActiveLearning } from './SelectActiveLearning';
 import { TextClassificationPanel } from './TextClassificationPanel';
@@ -58,7 +58,7 @@ const sanitizeSelectionConfig = (
   if (labelProbStale) {
     // maxprob requires a target label; active without a label falls back to entropy
     sanitized.label_prob = undefined;
-    if (config.mode === 'maxprob') sanitized.mode = 'fixed';
+    if (config.mode === 'maxprob') sanitized.mode = 'random';
   }
   return sanitized;
 };
@@ -116,6 +116,18 @@ export const AnnotationManagement: FC = () => {
     >
   >({});
 
+  // overlay the selection-time metadata onto a freshly fetched element
+  const withSelectionMeta = useCallback((fetched: ElementOutModel): ElementOutModel => {
+    const meta = nextSelectionMeta.current[fetched.element_id];
+    if (!meta) return fetched;
+    return {
+      ...fetched,
+      selection: meta.selection ?? fetched.selection,
+      similarity: meta.similarity ?? fetched.similarity,
+      rank: meta.rank ?? fetched.rank,
+    };
+  }, []);
+
   const [showDisplayConfig, setShowDisplayConfig] = useState<boolean>(false);
   const [showDisplayViz, setShowDisplayViz] = useState<boolean>(false);
   // focus mode: render the annotation block alone in a fullscreen modal.
@@ -123,7 +135,6 @@ export const AnnotationManagement: FC = () => {
   const [showFocusMode, setShowFocusMode] = useState<boolean>(false);
   const [showCodebook, setShowCodebook] = useState<boolean>(false);
   const [showPromptsModal, setShowPromptsModal] = useState<boolean>(false);
-  const { codebook } = useGetSchemeCodebook(projectName || null, currentScheme || null);
   const [selectFirstModelTrained, setSelectFirstModelTrained] = useState<boolean>(false);
   const [authorizeRetraining, setAuthorizeRetraining] = useState<boolean>(false);
   const handleCloseViz = () => setShowDisplayViz(false);
@@ -269,18 +280,7 @@ export const AnnotationManagement: FC = () => {
         getElementById(elementId, effectivePhase)
           .then((fetched) => {
             if (fetched) {
-              const meta = nextSelectionMeta.current[fetched.element_id];
-              if (meta) {
-                // overlay selection-time metadata coming from /elements/next
-                setElement({
-                  ...fetched,
-                  selection: meta.selection ?? fetched.selection,
-                  similarity: meta.similarity ?? fetched.similarity,
-                  rank: meta.rank ?? fetched.rank,
-                });
-              } else {
-                setElement(fetched);
-              }
+              setElement(withSelectionMeta(fetched));
             } else {
               navigate(`/projects/${projectName}/tag/noelement`);
               setElement(null);
@@ -305,6 +305,7 @@ export const AnnotationManagement: FC = () => {
     notify,
     element,
     imageGridActive,
+    withSelectionMeta,
   ]);
 
   // mark the moment the current element became visible to the user
@@ -334,7 +335,8 @@ export const AnnotationManagement: FC = () => {
             undefined,
             durationMs,
           );
-          setElement(newElement);
+          // keep rank/similarity displayed so the text doesn't jump
+          setElement(withSelectionMeta(newElement));
           // wait for 500ms before fetch new element to see new button state
           setTimeout(() => {
             navigate(`/projects/${projectName}/tag/`);
@@ -355,6 +357,7 @@ export const AnnotationManagement: FC = () => {
       setElement,
       effectivePhase,
       addElementInAnnotationSessionHistory,
+      withSelectionMeta,
     ],
   );
 
@@ -367,7 +370,21 @@ export const AnnotationManagement: FC = () => {
     getNextElementId().then((res) => {
       if (res && res.n_sample) setNSample(res.n_sample);
       if (res && res.element_id) {
+        // same stash as the URL effect: this path also selects an element
+        const meta = { selection: res.selection, similarity: res.similarity, rank: res.rank };
+        nextSelectionMeta.current[res.element_id] = meta;
         if (res.element_id === elementId) {
+          // no navigation, so the element is not refetched: overlay here
+          setElement((prev) =>
+            prev && prev.element_id === res.element_id
+              ? {
+                  ...prev,
+                  selection: meta.selection ?? prev.selection,
+                  similarity: meta.similarity ?? prev.similarity,
+                  rank: meta.rank ?? prev.rank,
+                }
+              : prev,
+          );
           notify({
             type: 'warning',
             message:
@@ -400,9 +417,9 @@ export const AnnotationManagement: FC = () => {
   const refetchElement = useCallback(async () => {
     if (elementId) {
       const newElement = await getElementById(elementId, effectivePhase);
-      if (newElement) setElement(newElement);
+      if (newElement) setElement(withSelectionMeta(newElement));
     }
-  }, [setElement, getElementById, elementId, effectivePhase]);
+  }, [setElement, getElementById, elementId, effectivePhase, withSelectionMeta]);
 
   useEffect(() => {
     refetchElement();
@@ -427,6 +444,26 @@ export const AnnotationManagement: FC = () => {
     // disabling echaustive deps as we only want to track phase to avoid unnecessary fetchNext
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionConfig]);
+
+  // add a label to the scheme from the annotation panel (shortcut: n)
+  const canEditScheme = displayConfig.interfaceType !== 'annotator';
+  const [showNewLabel, setShowNewLabel] = useState<boolean>(false);
+  const otherModalOpen =
+    showCodebook || showDisplayConfig || showDisplayViz || showPromptsModal || activeMenu;
+  useEffect(() => {
+    if (!canEditScheme || showNewLabel || otherModalOpen) return;
+    const handler = (ev: KeyboardEvent) => {
+      // prevent shortkey to perturb the inputs
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ev.code === 'KeyN' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
+        setShowNewLabel(true);
+      }
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [canEditScheme, showNewLabel, otherModalOpen]);
 
   if (!projectName || !currentScheme) return;
 
@@ -562,7 +599,10 @@ export const AnnotationManagement: FC = () => {
 
       <div>
         {displayConfig.displayHistory ? (
-          <AnnotationHistoryList />
+          <AnnotationHistoryList
+            onShowCodebook={() => setShowCodebook(true)}
+            onAddLabel={canEditScheme ? () => setShowNewLabel(true) : undefined}
+          />
         ) : (
           <div className="d-flex gap-2 align-items-center">
             <button
@@ -587,6 +627,15 @@ export const AnnotationManagement: FC = () => {
             >
               <FaBookOpen size={18} />
             </button>
+            {canEditScheme && (
+              <button
+                className="btn btn-link p-0"
+                onClick={() => setShowNewLabel(true)}
+                title="Add a new label (n)"
+              >
+                <LuPlus size={20} />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -662,10 +711,34 @@ export const AnnotationManagement: FC = () => {
                 }
               />
             </label>
+            <label>
+              <span className="small-gray">Height {displayConfig.focusTextHeight ?? 72}%</span>
+              <input
+                type="range"
+                min={20}
+                max={90}
+                step={2}
+                value={displayConfig.focusTextHeight ?? 72}
+                onChange={(e) =>
+                  setAppContext((prev) => ({
+                    ...prev,
+                    displayConfig: {
+                      ...prev.displayConfig,
+                      focusTextHeight: Number(e.target.value),
+                    },
+                  }))
+                }
+              />
+            </label>
           </div>
         </Modal.Header>
         <Modal.Body
-          style={{ '--focus-font-size': displayConfig.focusFontSize ?? 100 } as CSSProperties}
+          style={
+            {
+              '--focus-font-size': displayConfig.focusFontSize ?? 100,
+              '--focus-height': displayConfig.focusTextHeight ?? 72,
+            } as CSSProperties
+          }
         >
           {!imageGridActive && annotationArea}
         </Modal.Body>
@@ -678,14 +751,20 @@ export const AnnotationManagement: FC = () => {
           <TagDisplayParameters />
         </Modal.Body>
       </Modal>
-      <Modal show={showCodebook} onHide={() => setShowCodebook(false)} size="xl">
-        <Modal.Header closeButton>
-          <Modal.Title>Codebook</Modal.Title>
-        </Modal.Header>
-        <Modal.Body data-color-mode="light">
-          <MDEditor.Markdown source={codebook || ''} style={{ backgroundColor: 'transparent' }} />
-        </Modal.Body>
-      </Modal>
+      <CodebookModal
+        show={showCodebook}
+        onHide={() => setShowCodebook(false)}
+        projectSlug={projectName || null}
+        currentScheme={currentScheme || null}
+        canEdit={canEditScheme}
+      />
+      <NewLabelModal
+        show={showNewLabel}
+        onHide={() => setShowNewLabel(false)}
+        projectSlug={projectName || null}
+        currentScheme={currentScheme || null}
+        availableLabels={availableLabels}
+      />
       <Modal
         show={showPromptsModal}
         onHide={() => setShowPromptsModal(false)}

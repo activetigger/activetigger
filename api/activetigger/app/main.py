@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from importlib.abc import Traversable
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     Depends,
@@ -18,9 +18,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
+from task_manager.task_names import TaskNames, features_tasks
 
 from activetigger import __version__
-from activetigger.app.dependencies import ProjectAction, ServerAction, test_rights, verified_user
+from activetigger.app.dependencies import (
+    ProjectAction,
+    ServerAction,
+    test_rights,
+    verified_user,
+)
 from activetigger.app.routers import (
     annotations,
     bertopic,
@@ -34,13 +40,14 @@ from activetigger.app.routers import (
     projects,
     prompts,
     schemes,
+    tasks,
     toolbox,
     upload,
     users,
 )
 from activetigger.config import config
 from activetigger.datamodels import (
-    ApiErrorModel,
+    ErrorDetailModel,
     ServerStateModel,
     TableOutModel,
     TokenModel,
@@ -63,9 +70,9 @@ async def lifespan(app: FastAPI):
     # its background loops weren't scheduled — start them now.
     orchestrator.ensure_update_task()
     app.state.orchestrator = orchestrator
-    print("Active Tigger starting")
+    print("ActiveTigger starting")
     yield
-    print("Active Tigger closing")
+    print("ActiveTigger closing")
 
 
 # starting the app
@@ -148,14 +155,17 @@ app.mount(
     "/static", StaticFiles(directory=Path(config.data_path) / "projects" / "static"), name="static"
 )
 
-# error statuses any authenticated route can answer, documented in the OpenAPI
+# error statuses any authenticated route can answer, documented in the OpenAPI schema
 COMMON_ERROR_RESPONSES: dict[int | str, dict] = {
-    400: {"description": "Invalid request", "model": ApiErrorModel},
-    401: {"description": "Not authenticated", "model": ApiErrorModel},
-    403: {"description": "Not enough rights", "model": ApiErrorModel},
-    404: {"description": "Resource not found", "model": ApiErrorModel},
-    409: {"description": "Resource already exists", "model": ApiErrorModel},
-    500: {"description": "Internal server error", "model": ApiErrorModel},
+    status: {"description": description, "model": ErrorDetailModel}
+    for status, description in {
+        400: "Invalid request",
+        401: "Not authenticated",
+        403: "Not enough rights",
+        404: "Resource not found",
+        409: "Resource already exists",
+        500: "Internal server error",
+    }.items()
 }
 
 # add routers
@@ -174,7 +184,7 @@ app.include_router(messages.router, responses=COMMON_ERROR_RESPONSES)
 app.include_router(monitoring.router, responses=COMMON_ERROR_RESPONSES)
 app.include_router(toolbox.router, responses=COMMON_ERROR_RESPONSES)
 app.include_router(upload.router, responses=COMMON_ERROR_RESPONSES)
-
+app.include_router(tasks.router, responses=COMMON_ERROR_RESPONSES)
 
 # allow multiple servers (avoir CORS error)
 # TODO : Read allowed origins from config: `allow_origins=config.cors_origins`
@@ -222,11 +232,11 @@ def restart_queue(
     current_user: Annotated[UserInDBModel, Depends(verified_user)],
 ) -> None:
     """
-    Restart the queue & the memory
+    Stop every running task and erase the projects in memory
     """
     test_rights(ServerAction.MANAGE_SERVER, current_user.username)
     try:
-        get_orchestrator().reset()
+        get_orchestrator().reset(current_user.username)
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:
@@ -284,7 +294,10 @@ def stop_process(
     current_user: Annotated[UserInDBModel, Depends(verified_user)],
     unique_id: str | None = None,
     project_slug: str | None = None,
-    kind: str | None = None,
+    # TODO type with TaskNames + category?
+    kind: Literal["all", "bert", "ner", "quick", "quickmodel", "image", "feature"]
+    | TaskNames
+    | None = None,
 ) -> None:
     """
     Stop processes either by unique_id or by kind for a user
@@ -297,13 +310,38 @@ def stop_process(
         orchestrator = get_orchestrator()
         if unique_id is not None:
             test_rights(ServerAction.MANAGE_SERVER, current_user.username)
-            orchestrator.stop_process(unique_id, current_user.username)
-        if project_slug is not None:
+            orchestrator.task_registry.stop_task_by_id(unique_id)
+        elif project_slug is None:
+            raise HTTPException(
+                status_code=400, detail="A project_slug is required to stop tasks by kind"
+            )
+        else:
             # rights already checked
-            orchestrator.stop_user_processes(current_user.username, project_slug, kind)
+            # define the processes to kill
+            task_names: list[TaskNames] | None = None
+
+            match kind:
+                case "all" | None:
+                    task_names = None
+                case "feature":
+                    task_names = features_tasks
+                case "bert":
+                    task_names = ["train_bert", "predict_bert"]
+                case "ner":
+                    task_names = ["train_ner", "predict_ner"]
+                case "image":
+                    task_names = ["train_image", "predict_image"]
+                case "quick" | "quickmodel":
+                    task_names = ["predict_with_features", "train_ml", "predict_ml"]
+                case _:
+                    task_names = [kind]
+
+            orchestrator.task_registry.stop_user_tasks(
+                current_user.username, project_slug, task_names
+            )
         orchestrator.log_action(
             current_user.username,
-            f"STOP PROCESS: {kind if kind is not None else unique_id}",
+            f"STOP PROCESS: {unique_id if unique_id is not None else kind}",
             "general",
         )
     except (HTTPException, APIError, OverflowError):

@@ -56,6 +56,8 @@ def post_embeddings(
         df = pd.concat(series_list)
 
         # compute features
+
+        orchestrator = get_orchestrator()
         project.features.compute(
             df,
             feature.name,
@@ -64,7 +66,8 @@ def post_embeddings(
             feature.parameters,
             current_user.username,
         )
-        get_orchestrator().log_action(
+
+        orchestrator.log_action(
             current_user.username, f"COMPUTE FEATURE: {feature.type}", project.name
         )
     except (HTTPException, APIError, OverflowError):

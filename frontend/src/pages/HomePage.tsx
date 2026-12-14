@@ -4,7 +4,7 @@ import { FaCut, FaGithub } from 'react-icons/fa';
 import { IoMdLogOut } from 'react-icons/io';
 import { Link, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
-import logo from '../assets/at.png';
+import logo from '../assets/at-noel.png';
 import { LoginForm } from '../components/forms/LoginForm';
 import Notifications from '../components/layout/Notifications';
 import { useGetActiveUsers, useGetServer } from '../core/api';
@@ -87,10 +87,10 @@ export const HomePage: FC = () => {
           <div className="col-12 col-lg-6">
             <center>
               <div className="d-flex align-items-center justify-content-center gap-3 my-3">
-                <img src={logo} alt="ActiveTigger" style={{ width: '80px', height: '80px' }} />
+                <img src={logo} alt="ActiveTigger" style={{ height: '80px' }} />
                 <div className="text-start">
                   <h1 className="mb-0 fs-2 activetigger" style={{ color: '#ff9a3c' }}>
-                    Active Tigger
+                    ActiveTigger
                   </h1>
                   <h3 className="m-0 fs-5 text-muted fw-normal">Explore & Annotate Text</h3>
                 </div>
@@ -174,7 +174,7 @@ export const HomePage: FC = () => {
                 className="text-muted mt-4"
                 style={{ fontSize: '0.85rem', maxWidth: '600px', margin: '2rem auto' }}
               >
-                Active Tigger is an open source, community-driven tool.
+                ActiveTigger is an open source, community-driven tool.
                 <br />
                 <a
                   href="https://github.com/activetigger/activetigger/issues"

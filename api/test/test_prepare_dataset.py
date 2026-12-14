@@ -1,13 +1,13 @@
 from pathlib import Path
 
 import pandas as pd
-
-from activetigger.datamodels import PrepareSplitModel
-from activetigger.tasks.prepare_dataset import (
-    PrepareDataset,
+from task_manager.tasks.prepare_dataset import (
+    prepare_dataset,
     split_by_chars,
     split_by_regex,
 )
+
+from activetigger.datamodels import PrepareSplitModel
 
 
 def test_split_by_chars_respects_words():
@@ -35,8 +35,7 @@ def test_split_by_regex_drops_empty_segments():
 
 def _run_task(tmp_path: Path, df: pd.DataFrame, params: PrepareSplitModel) -> pd.DataFrame:
     df.to_parquet(tmp_path.joinpath("raw.parquet"), index=False)
-    PrepareDataset(tmp_path, params)()
-    return pd.read_parquet(tmp_path.joinpath("result.parquet"))
+    return pd.read_parquet(prepare_dataset(tmp_path, params, lambda progress, label=None: None))
 
 
 def test_prepare_dataset_chunk_method(tmp_path: Path):
@@ -108,3 +107,46 @@ def test_prepare_dataset_concatenates_text_columns(tmp_path: Path):
     )
     result = _run_task(tmp_path, df, params)
     assert list(result["text"]) == ["hello world"]
+
+
+def test_prepare_dataset_duplicated_ids_are_made_unique(tmp_path: Path):
+    df = pd.DataFrame({"doc": ["a", "a", "b"], "content": ["one", "two", "three"]})
+    params = PrepareSplitModel(
+        session_id="x", cols_text=["content"], col_id="doc", method="none", min_chars=0
+    )
+    result = _run_task(tmp_path, df, params)
+    assert list(result["id"]) == ["a_1", "a-2_1", "b_1"]
+
+
+def test_prepare_dataset_missing_int_id(tmp_path: Path):
+    # nullable integer ids are not rendered as floats, a missing id takes the row number
+    df = pd.DataFrame(
+        {
+            "doc": pd.array([10, None, 30], dtype="Int64"),
+            "content": ["one", "two", "three"],
+            "year": pd.array([2020, None, 2022], dtype="Int64"),
+        }
+    )
+    params = PrepareSplitModel(
+        session_id="x",
+        cols_text=["content"],
+        col_id="doc",
+        cols_keep=["year"],
+        method="none",
+        min_chars=0,
+    )
+    result = _run_task(tmp_path, df, params)
+    assert list(result["id"]) == ["10_1", "1_1", "30_1"]
+    assert str(result["year"].dtype) == "Int64"
+    assert result["year"].isna().tolist() == [False, True, False]
+
+
+def test_prepare_dataset_remove_html_closing_tags(tmp_path: Path):
+    df = pd.DataFrame(
+        {"content": ['<p class="a">hello</p> <b>world</b><br/>', "a</ p>b<\\p>c < d"]}
+    )
+    params = PrepareSplitModel(
+        session_id="x", cols_text=["content"], method="none", min_chars=0, remove_html=True
+    )
+    result = _run_task(tmp_path, df, params)
+    assert list(result["text"]) == ["hello world", "abc < d"]

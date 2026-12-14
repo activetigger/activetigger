@@ -30,11 +30,12 @@ export const ProjectModelPage: FC = () => {
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const [activeKey, setActiveKey] = useState<string>(
-    requestedTab && ['models', 'evaluation', 'prediction'].includes(requestedTab)
+    requestedTab && ['models', 'evaluation', 'generalization', 'prediction'].includes(requestedTab)
       ? requestedTab
       : 'models',
   );
   const [predictionModel, setPredictionModel] = useState<string | null>(null);
+  // only one model (quick or BERT/NER) is selected at a time in the Prediction tab
   const [quickPredictionModel, setQuickPredictionModel] = useState<string | null>(null);
   const isImage = currentProject?.params?.kind === 'image';
 
@@ -45,7 +46,8 @@ export const ProjectModelPage: FC = () => {
       ? currentProject.schemes.available[currentScheme].kind || 'multiclass'
       : 'multiclass';
   const isNer = kindScheme === 'span';
-  const predictKind = isNer ? 'ner' : 'bert';
+  const predictKind = isNer ? 'ner' : isImage ? 'image' : 'bert';
+  const modelsLabel = isNer ? 'NER' : isImage ? 'image' : 'BERT';
 
   // Sort model names most-recent-first, matching the ordering used in the
   // Training and Evaluation tabs (`sortDatesAsStrings(..., ..., true)`).
@@ -54,7 +56,9 @@ export const ProjectModelPage: FC = () => {
       ? currentProject?.nermodels?.available?.[currentScheme]
       : undefined
     : currentScheme
-      ? currentProject?.languagemodels?.available?.[currentScheme]
+      ? (isImage ? currentProject?.imagemodels : currentProject?.languagemodels)?.available?.[
+          currentScheme
+        ]
       : undefined;
   const availableBertModels = Object.values(bertModelsMap || {})
     .sort((a, b) => sortDatesAsStrings(a?.time, b?.time, true))
@@ -87,73 +91,89 @@ export const ProjectModelPage: FC = () => {
               </Tab>
               <Tab eventKey="evaluation" title="Evaluation">
                 <div className="explanations ms-3">
-                  Evaluate your models on annotations (train, eval and test){' '}
+                  Evaluate and compare your models on the validation set{' '}
                   <a className="evaldataset">
                     <HiOutlineQuestionMarkCircle />
                   </a>
                   .
                 </div>
                 <Tooltip anchorSelect=".evaldataset" place="top">
-                  Use validation statistics to choose the best model and test statistics for final
-                  generalization scores of the best model (do not choose models based on this)
+                  Use validation statistics to choose the best model (Train (eval) if the project
+                  has no validation set). Test statistics are in the Generalization tab.
                   <br />
                 </Tooltip>
                 {isImage ? <ImageModelEvaluation /> : <ModelEvaluation />}
               </Tab>
-              {!isImage && (
-                <Tab eventKey="prediction" title="Prediction">
-                  <div className="explanations ms-3">
-                    Run a trained model on the full dataset or on an external dataset. Once a
-                    prediction is computed, you can download it from the Export page.
-                  </div>
-                  {!isNer && (
-                    <div className="ms-3 mt-3">
-                      <span className="fw-semibold text-muted small">Quick Models</span>
-                      {availableQuickModels.length === 0 ? (
-                        <div className="text-muted small">
-                          No quick model available for the current scheme. Train one in the Training
-                          tab first.
-                        </div>
-                      ) : (
-                        <>
-                          <ModelsPillDisplay
-                            modelNames={availableQuickModels}
-                            currentModelName={quickPredictionModel}
-                            setCurrentModelName={setQuickPredictionModel}
-                          />
-                          {quickPredictionModel && (
-                            <QuickModelPredict currentModel={quickPredictionModel} />
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-                  <div className="ms-3 mt-4">
-                    <span className="fw-semibold text-muted small">
-                      {isNer ? 'NER Models' : 'BERT Models'}
-                    </span>
-                    {availableBertModels.length === 0 ? (
+              <Tab eventKey="generalization" title="Generalization" mountOnEnter unmountOnExit>
+                <div className="explanations ms-3">
+                  Examine the final generalization scores of your best model on the test set. Do
+                  this once, at the end: do not choose models based on these scores.
+                </div>
+                {isImage ? <ImageModelEvaluation mode="test" /> : <ModelEvaluation mode="test" />}
+              </Tab>
+              <Tab eventKey="prediction" title="Prediction">
+                <div className="explanations ms-3">
+                  {isImage
+                    ? 'Run a trained model on the full dataset.'
+                    : 'Run a trained model on the full dataset or on an external dataset.'}{' '}
+                  Once a prediction is computed, you can download it from the Export page.
+                </div>
+                {!isNer && (
+                  <div className="ms-3 mt-3">
+                    <span className="fw-semibold text-muted small">Quick Models</span>
+                    {availableQuickModels.length === 0 ? (
                       <div className="text-muted small">
-                        No {isNer ? 'NER' : 'BERT'} model available for the current scheme. Train
-                        one in the Training tab first.
+                        No quick model available for the current scheme. Train one in the Training
+                        tab first.
                       </div>
                     ) : (
                       <>
                         <ModelsPillDisplay
-                          modelNames={availableBertModels}
-                          currentModelName={predictionModel}
-                          setCurrentModelName={setPredictionModel}
+                          modelNames={availableQuickModels}
+                          currentModelName={quickPredictionModel}
+                          setCurrentModelName={(name) => {
+                            setQuickPredictionModel(name);
+                            if (name) setPredictionModel(null);
+                          }}
                         />
-                        {predictionModel && (
-                          <div className="mt-3">
-                            <ModelPredict currentModel={predictionModel} kind={predictKind} />
-                          </div>
+                        {quickPredictionModel && (
+                          <QuickModelPredict
+                            currentModel={quickPredictionModel}
+                            allowExternal={!isImage}
+                          />
                         )}
                       </>
                     )}
                   </div>
-                </Tab>
-              )}
+                )}
+                <div className="ms-3 mt-4">
+                  <span className="fw-semibold text-muted small">
+                    {isImage ? 'Image' : modelsLabel} Models
+                  </span>
+                  {availableBertModels.length === 0 ? (
+                    <div className="text-muted small">
+                      No {modelsLabel} model available for the current scheme. Train one in the
+                      Training tab first.
+                    </div>
+                  ) : (
+                    <>
+                      <ModelsPillDisplay
+                        modelNames={availableBertModels}
+                        currentModelName={predictionModel}
+                        setCurrentModelName={(name) => {
+                          setPredictionModel(name);
+                          if (name) setQuickPredictionModel(null);
+                        }}
+                      />
+                      {predictionModel && (
+                        <div className="mt-3">
+                          <ModelPredict currentModel={predictionModel} kind={predictKind} />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </Tab>
             </Tabs>
           </div>
         </div>

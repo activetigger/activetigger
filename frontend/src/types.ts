@@ -41,6 +41,7 @@ export type AvailableProjectsModel = {
   created_at: string;
   parameters: ProjectModel;
   size: number | null;
+  n_users?: number;
 };
 export type LoginParams = components['schemas']['Body_login_for_access_token_token_post'];
 
@@ -90,6 +91,7 @@ export type GeneratedRow = components['schemas']['GeneratedRow'];
 export type ProjectUpdateModel = components['schemas']['ProjectUpdateModel'];
 
 export type TextDatasetModel = components['schemas']['TextDatasetModel'];
+export type ElementPredictionModel = components['schemas']['ElementPredictionModel'];
 
 export type MLStatisticsModel = components['schemas']['MLStatisticsModel'];
 
@@ -217,10 +219,10 @@ export interface DisplayConfig {
   forceCompleteLabel?: boolean;
   displayFormat?: 'table' | 'cards';
   displayMeanAnnotationTime?: boolean;
-  spanAnnotationMode?: 'locked' | 'neutral';
   // focus mode modal: text size (% of normal) and text frame width (% of screen)
   focusFontSize?: number;
   focusTextWidth?: number;
+  focusTextHeight?: number;
   // experimental: batch grid annotation for image projects.
   imageGridMode?: boolean;
   imageGridSize?: number;

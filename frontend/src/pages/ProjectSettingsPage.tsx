@@ -71,6 +71,7 @@ export const ProjectSettingsPage: FC = () => {
           <ImportAnnotations
             projectName={project.params.project_slug}
             currentScheme={currentScheme || null}
+            isImage={project.params.kind === 'image'}
           />
           <hr />
           {project?.params.kind === 'image' ? (

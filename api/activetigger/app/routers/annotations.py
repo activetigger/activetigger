@@ -8,6 +8,7 @@ from activetigger.datamodels import (
     ActiveModel,
     AnnotationModel,
     AnnotationsDataModel,
+    AnnotationsImportOutModel,
     ElementInModel,
     ElementOutModel,
     NextInModel,
@@ -114,14 +115,15 @@ def compute_projection(
         raise HTTPException(status_code=400, detail="No features available")
     try:
         features = project.features.get(projection.features, dataset=["train"])
-        project.projections.compute(
+        project.projections.get_compute_task(
             project_slug=project.name,
             username=current_user.username,
             projection=projection,
             features=features,
             normalize_features=projection.normalize_features,
         )
-        get_orchestrator().log_action(
+        orchestrator = get_orchestrator()
+        orchestrator.log_action(
             current_user.username,
             f"COMPUTE PROJECTION: {projection.name} ({projection.method})",
             project.project_slug,
@@ -205,7 +207,7 @@ def post_annotation_file(
     project: Annotated[Project, Depends(get_project)],
     current_user: Annotated[UserInDBModel, Depends(verified_user)],
     annotationsdata: AnnotationsDataModel,
-) -> None:
+) -> AnnotationsImportOutModel:
     """
     Load annotations from a staged upload (chunked-upload protocol,
     see activetigger.uploads) referenced by annotationsdata.upload_id.
@@ -214,19 +216,21 @@ def post_annotation_file(
     staging = get_upload_staging()
     staged_path, _ = staging.claim(current_user.username, annotationsdata.upload_id, (".csv",))
     try:
-        project.schemes.add_file_annotations(
+        result = project.schemes.add_file_annotations(
             annotationsdata=annotationsdata,
             file_path=staged_path,
             user=current_user.username,
+            filename_ids=getattr(project.params, "kind", "text") == "image",
         )
         get_orchestrator().log_action(
             current_user.username,
-            f"LOAD ANNOTATION FROM FILE: scheme {annotationsdata.scheme}",
+            f"LOAD ANNOTATION FROM FILE: scheme {annotationsdata.scheme} "
+            f"(train {result.train}, valid {result.valid}, test {result.test})",
             project.name,
         )
         # consumed only on success so a failed import can be retried
         staging.discard(current_user.username, annotationsdata.upload_id)
-        return None
+        return result
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:

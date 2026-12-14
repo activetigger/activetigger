@@ -5,7 +5,7 @@ Centralises corrupt-image pre-flight and thumbnail generation so the
 project-creation and add-evalset paths apply the same cleaning rules.
 """
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Callable, Iterable
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -17,6 +17,19 @@ Image.MAX_IMAGE_PIXELS = 64_000_000
 MAX_ZIP_BYTES = 8 * 1024 * 1024 * 1024
 MAX_IMAGE_BYTES = 100 * 1024 * 1024
 ALLOWED_EXT = {".png", ".jpg", ".jpeg"}
+
+
+def image_id_from_filename(value: object, known: set[str]) -> str:
+    """
+    Image id for a table value: known id as is, otherwise the filename stem
+    """
+    value = str(value).strip()
+    if value in known:
+        return value
+    name = PureWindowsPath(value).name
+    if name in known:
+        return name
+    return PureWindowsPath(value).stem
 
 
 def is_readable_image(path: str | Path) -> bool:

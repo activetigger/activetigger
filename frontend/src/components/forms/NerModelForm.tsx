@@ -21,6 +21,7 @@ type NerBaseModel = {
   priority: number;
   comment: string;
   language: string;
+  windows?: number | null; // max tokens handled by the model, when known
 };
 
 /**
@@ -80,9 +81,15 @@ export const NerModelForm: FC<NerModelFormProps> = ({
     },
   });
 
-  const { handleSubmit, register, control } = useForm<newNerModel>({
+  const { handleSubmit, register, control, watch } = useForm<newNerModel>({
     defaultValues: defaultValues(),
   });
+
+  // warn when the requested context window exceeds what the base model handles
+  const baseValue = watch('base') ?? availableBaseModels?.[0]?.value;
+  const selectedBase = filteredModels.find((m) => m.name === baseValue);
+  const maxLengthExcess =
+    !!selectedBase?.windows && Number(watch('max_length')) > selectedBase.windows;
 
   const onSubmit: SubmitHandler<newNerModel> = async (data) => {
     if (Object.keys(availableLabels).length < 1) {
@@ -137,6 +144,12 @@ export const NerModelForm: FC<NerModelFormProps> = ({
         </Tooltip>
       </label>
       <input type="number" step="1" {...register('max_length')} />
+      {maxLengthExcess && (
+        <div className="alert alert-warning small" role="alert">
+          {selectedBase?.name} handles at most {selectedBase?.windows} tokens: the context window
+          will be capped to that value.
+        </div>
+      )}
 
       <label>Epochs</label>
       <input type="number" {...register('parameters.epochs')} min={1} />

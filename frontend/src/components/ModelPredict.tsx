@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useComputeModelPrediction, useModelInformations } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
 import { DisplayTrainingProcesses } from './DisplayTrainingProcesses';
+import { PredictElement } from './PredictElement';
 import { ImportPredictionDataset } from './forms/ImportPredictionDataset';
 
 export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = ({
@@ -16,7 +17,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
   const [batchSize, setBatchSize] = useState<number>(32);
 
   const {
-    appContext: { currentScheme, currentProject: project, isComputing },
+    appContext: { currentScheme, currentProject: project, isComputing, developmentMode },
   } = useAppContext();
 
   // available labels from context
@@ -32,18 +33,22 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
 
   // display external form
   const [displayExternalForm, setDisplayExternalForm] = useState<boolean>(false);
+  const [displayElementForm, setDisplayElementForm] = useState<boolean>(false);
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
-  // Look up the right manager's flags. NER models live under
-  // `nermodels`; everything else under `languagemodels`.
-  const availabilityMap =
-    kind === 'ner' ? project?.nermodels?.available : project?.languagemodels?.available;
+  // Look up the right manager's flags (ner / image / bert)
+  const manager =
+    kind === 'ner'
+      ? project?.nermodels
+      : kind === 'image'
+        ? project?.imagemodels
+        : project?.languagemodels;
+  const availabilityMap = manager?.available;
   const modelStatus =
     (currentScheme && currentModel && availabilityMap?.[currentScheme]?.[currentModel]) || null;
   const availablePredictionAll = Boolean(modelStatus?.['predicted_all']);
   const availablePredictionExternal = Boolean(modelStatus?.['predicted_external']);
   // Polling source for the in-progress prediction badge — same split.
-  const trainingMap =
-    kind === 'ner' ? project?.nermodels?.training : project?.languagemodels?.training;
+  const trainingMap = manager?.training;
 
   const launchWholeDatasetPrediction = () => {
     setDisplayExternalForm(false);
@@ -53,10 +58,12 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
   return (
     <div>
       <div className="horizontal align-items-center">
-        {model && (
+        {/* no external dataset prediction for image models */}
+        {model && kind !== 'image' && (
           <button
             className="btn-primary-action mt-4"
             onClick={() => {
+              setDisplayElementForm(false);
               setDisplayExternalForm(true);
             }}
             disabled={isComputing}
@@ -77,6 +84,17 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
             }}
           >
             Prediction on the entire dataset
+          </button>
+        )}
+        {model && developmentMode && kind === 'bert' && (
+          <button
+            className="btn-primary-action mt-4"
+            onClick={() => {
+              setDisplayExternalForm(false);
+              setDisplayElementForm(!displayElementForm);
+            }}
+          >
+            Test on a single text
           </button>
         )}
         {model && (
@@ -107,6 +125,13 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
         </div>
       )}
       <div>
+        {model && kind === 'bert' && displayElementForm && currentModel && currentScheme && (
+          <PredictElement
+            projectSlug={projectSlug || ''}
+            modelName={currentModel}
+            scheme={currentScheme}
+          />
+        )}
         {model && displayExternalForm && (
           <ImportPredictionDataset
             projectSlug={projectSlug || ''}
@@ -122,6 +147,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
           processes={trainingMap}
           processStatus="predicting"
           displayStopButton={isComputing}
+          stopKind={kind === 'ner' ? 'ner' : kind === 'image' ? 'image' : 'bert'}
         />
       </div>
       <Modal show={showOverwriteConfirm} onHide={() => setShowOverwriteConfirm(false)} centered>

@@ -1,6 +1,8 @@
+import csv
 import uuid
+from pathlib import Path
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -65,6 +67,9 @@ class DatabaseManager:
         self.messages_service = MessagesService(self.SessionMaker)
         self.monitoring_service = MonitoringService(self.SessionMaker)
 
+        # replace the pre-pipelines generation tables (create_all never alters a table)
+        self._retire_legacy_generation_tables()
+
         # Create tables under an advisory lock to prevent race conditions
         # when multiple uvicorn workers start concurrently.
         # pg_advisory_xact_lock is released when the transaction commits,
@@ -92,6 +97,41 @@ class DatabaseManager:
             )
 
         self._create_default_users()
+
+    def _retire_legacy_generation_tables(self) -> None:
+        """
+        Databases created before the generative pipelines (issue #1100) hold
+        gen_models / prompts / per-answer generations tables. Their content is
+        exported to csv files, then they are dropped so create_all builds the new ones.
+        """
+        tables = inspect(self.engine).get_table_names()
+        if "gen_models" not in tables:
+            return
+        path = Path(config.data_path).joinpath("projects", "legacy_generations")
+        path.mkdir(parents=True, exist_ok=True)
+        # credentials are not exported
+        exports = {
+            "generations": (
+                "SELECT g.time, g.project_slug, g.user_name, g.element_id, m.name AS model_name, "
+                "m.slug AS model_slug, g.batch, g.prompt, g.answer "
+                "FROM generations g LEFT JOIN gen_models m ON m.id = g.model_id"
+            ),
+            "gen_models": "SELECT id, project_slug, user_name, name, slug, api, endpoint FROM gen_models",
+            "prompts": "SELECT * FROM prompts",
+        }
+        with self.engine.begin() as conn:
+            # a failed export raises before anything is dropped
+            for table, query in exports.items():
+                if table not in tables:
+                    continue
+                result = conn.execute(text(query))
+                with open(path.joinpath(f"{table}.csv"), "w", newline="") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(result.keys())
+                    writer.writerows(result)
+            for table in ["generations", "gen_models", "prompts"]:
+                conn.execute(text(f"DROP TABLE IF EXISTS {table}"))
+        print(f"Legacy generation tables exported to {path} and dropped")
 
     def _create_default_users(self) -> None:
         """Create default users if they don't exist yet."""

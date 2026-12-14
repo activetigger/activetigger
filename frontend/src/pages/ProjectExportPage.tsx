@@ -1,6 +1,7 @@
 import cx from 'classnames';
 import { FC, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import Select from 'react-select';
 
 import PulseLoader from 'react-spinners/PulseLoader';
 import { ProjectPageLayout } from '../components/layout/ProjectPageLayout';
@@ -15,6 +16,7 @@ import {
   useGetProjectSummary,
   useGetPromptSimilarityFile,
   useGetRawDataFile,
+  useGetServer,
 } from '../core/api';
 import { downloadSummaryJson, downloadSummaryMd, ProjectSummary } from '../core/projectSummary';
 import { useAppContext } from '../core/useAppContext';
@@ -48,16 +50,43 @@ export const ProjectExportPage: FC = () => {
       ? project.schemes.available[currentScheme].kind || 'multiclass'
       : 'multiclass';
   const isNer = kindScheme === 'span';
-  const exportKind = isNer ? 'ner' : 'bert';
+  const isImage = project?.params?.kind === 'image';
+  const exportKind = isNer ? 'ner' : isImage ? 'image' : 'bert';
   const modelAvailabilityMap = isNer
     ? project?.nermodels?.available
-    : project?.languagemodels?.available;
+    : isImage
+      ? project?.imagemodels?.available
+      : project?.languagemodels?.available;
+
+  // Advanced setting: restrict complete-dataset prediction exports to
+  // rows predicted with one of these labels (classification schemes only)
+  const schemeLabels = useMemo(
+    () =>
+      currentScheme && project?.schemes.available[currentScheme]
+        ? project.schemes.available[currentScheme].labels
+        : [],
+    [project, currentScheme],
+  );
+  const labelOptions = schemeLabels.map((l) => ({ value: l, label: l }));
+  const [exportLabels, setExportLabels] = useState<string[]>([]);
+  useEffect(() => {
+    setExportLabels((prev) => prev.filter((l) => schemeLabels.includes(l)));
+  }, [schemeLabels]);
+  const filterLabels = (dataset: string) =>
+    dataset === 'all' && !isNer && exportLabels.length > 0 ? exportLabels : [];
 
   const downloadPrediction = async (dataset: 'all' | 'test' | 'external') => {
     if (!model) return;
     setPredictionLoading(dataset);
     try {
-      await getPredictionsFile(model, format, dataset, currentScheme, exportKind);
+      await getPredictionsFile(
+        model,
+        format,
+        dataset,
+        currentScheme,
+        exportKind,
+        filterLabels(dataset),
+      );
     } finally {
       setPredictionLoading(null);
     }
@@ -110,7 +139,14 @@ export const ProjectExportPage: FC = () => {
     if (!quickModel) return;
     setQuickPredictionLoading(dataset);
     try {
-      await getPredictionsFile(quickModel, format, dataset, currentScheme, 'quick');
+      await getPredictionsFile(
+        quickModel,
+        format,
+        dataset,
+        currentScheme,
+        'quick',
+        filterLabels(dataset),
+      );
     } finally {
       setQuickPredictionLoading(null);
     }
@@ -167,6 +203,7 @@ export const ProjectExportPage: FC = () => {
   const { getPredictionsFile } = useGetPredictionsFile(projectName || null);
   const { getModelFile } = useGetModelFile(projectName || null);
   const { getRawDataFile } = useGetRawDataFile(projectName || null);
+  const { allow_export } = useGetServer(null);
   const { getProjectionFile } = useGetProjectionFile(projectName || null);
   const getProjectSummary = useGetProjectSummary();
   const [summaryLoading, setSummaryLoading] = useState<'json' | 'md' | null>(null);
@@ -208,6 +245,12 @@ export const ProjectExportPage: FC = () => {
             <section className="mt-4">
               <h5 className="fw-semibold">Annotations</h5>
               <hr className="mt-1" />
+              {allow_export === false && (
+                <div className="text-muted small mb-2">
+                  Text export is disabled on this server: files contain annotations without the text
+                  column.
+                </div>
+              )}
               <div className="d-flex flex-wrap gap-2">
                 <button
                   className="btn-secondary-action"
@@ -350,7 +393,7 @@ export const ProjectExportPage: FC = () => {
                             disabled={quickPredictionLoading !== null}
                             onClick={() => downloadQuickPrediction('all')}
                           >
-                            Export prediction complete dataset
+                            Export prediction complete dataset (+ imported eval sets)
                             {quickPredictionLoading === 'all' && (
                               <PulseLoader color="white" size={6} className="ms-2" />
                             )}
@@ -376,7 +419,9 @@ export const ProjectExportPage: FC = () => {
             )}
 
             <section className="mt-4">
-              <h5 className="fw-semibold">{isNer ? 'NER models' : 'BERT models'}</h5>
+              <h5 className="fw-semibold">
+                {isNer ? 'NER models' : isImage ? 'Image models' : 'BERT models'}
+              </h5>
               <hr className="mt-1" />
               {availableModels.length === 0 ? (
                 <div className="text-muted small">No models available for the current scheme.</div>
@@ -410,7 +455,7 @@ export const ProjectExportPage: FC = () => {
                         disabled={predictionLoading !== null}
                         onClick={() => downloadPrediction('all')}
                       >
-                        Export prediction complete dataset (+ imported)
+                        Export prediction complete dataset (+ imported eval sets)
                         {predictionLoading === 'all' && (
                           <PulseLoader color="white" size={6} className="ms-2" />
                         )}
@@ -440,9 +485,11 @@ export const ProjectExportPage: FC = () => {
                         )}
                       </button>
                     )}
-                    <button className="btn-secondary-action" onClick={() => getModelFile(model)}>
-                      Export fine-tuned model
-                    </button>
+                    {!isImage && (
+                      <button className="btn-secondary-action" onClick={() => getModelFile(model)}>
+                        Export fine-tuned model
+                      </button>
+                    )}
                   </div>
                   {predictionLoading === 'all' && (
                     <div className="text-muted small mt-2">
@@ -456,9 +503,18 @@ export const ProjectExportPage: FC = () => {
             <section className="mt-4">
               <h5 className="fw-semibold">Raw dataset</h5>
               <hr className="mt-1" />
-              <button className="btn-secondary-action" onClick={() => getRawDataFile()}>
+              <button
+                className="btn-secondary-action"
+                disabled={allow_export === false}
+                onClick={() => getRawDataFile()}
+              >
                 Export raw dataset in parquet
               </button>
+              {allow_export === false && (
+                <div className="text-muted small mt-2">
+                  Raw dataset export is disabled on this server.
+                </div>
+              )}
             </section>
 
             <section className="mt-4">
@@ -549,6 +605,33 @@ export const ProjectExportPage: FC = () => {
                     )}
                   </>
                 )}
+              </section>
+            )}
+            {!isNer && schemeLabels.length > 0 && (
+              <section className="mt-4">
+                <hr className="mt-1" />
+                <details className="mt-2">
+                  <summary className="text-muted small">Advanced settings</summary>
+                  <div className="mt-2" style={{ maxWidth: '40rem' }}>
+                    <label className="small mb-1">
+                      Filter complete dataset prediction exports by predicted label
+                    </label>
+                    <Select
+                      isMulti
+                      options={labelOptions}
+                      value={labelOptions.filter((o) => exportLabels.includes(o.value))}
+                      onChange={(selected) => setExportLabels(selected.map((o) => o.value))}
+                      placeholder="All labels (no filter)"
+                    />
+                    {exportLabels.length > 0 && (
+                      <div className="text-muted small mt-1">
+                        Only elements predicted as {exportLabels.join(', ')} will be exported
+                        (quickmodel and {isImage ? 'image model' : 'BERT'} complete dataset
+                        exports).
+                      </div>
+                    )}
+                  </div>
+                </details>
               </section>
             )}
           </div>

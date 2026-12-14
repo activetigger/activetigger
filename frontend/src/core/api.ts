@@ -2,7 +2,7 @@ import axios from 'axios';
 import { saveAs } from 'file-saver';
 import { omit, toPairs, values } from 'lodash';
 import createClient, { Middleware } from 'openapi-fetch';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const PROJECTS_REFRESH_EVENT = 'at:refresh-projects';
 
@@ -48,6 +48,25 @@ import { useChunkedUpload } from './useChunkedUpload';
  * API methods
  */
 
+// retry requests killed at the network level before any response arrived
+// (the GENES proxy resets HTTP/2 connections; Firefox surfaces them as CORS
+// errors with a null status where Chrome retries silently)
+async function fetchWithRetry(input: Request, signal?: AbortSignal): Promise<Response> {
+  let attempt = 0;
+  for (;;) {
+    try {
+      return await fetch(input.clone(), signal ? { signal } : undefined);
+    } catch (error) {
+      attempt += 1;
+      // only idempotent requests: a POST may have reached the server before the reset
+      const idempotent = input.method === 'GET' || input.method === 'HEAD';
+      if (!idempotent || (error as Error).name === 'AbortError' || attempt > 4) throw error;
+      // jittered exponential backoff, ~7.5s in total
+      await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt + Math.random() * 250));
+    }
+  }
+}
+
 // Add a timeout to the default fetch
 async function fetchWithTimeout(input: Request) {
   const timeout = 120000;
@@ -55,9 +74,7 @@ async function fetchWithTimeout(input: Request) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch(input, {
-      signal: controller.signal,
-    });
+    const response = await fetchWithRetry(input, controller.signal);
     return response;
   } catch (error) {
     // on abort, it's a Timeout, generate an according Response
@@ -82,6 +99,7 @@ async function fetchWithTimeout(input: Request) {
 export const api = createClient<paths>({ baseUrl: `${config.api.url}`, fetch: fetchWithTimeout });
 export const api_withouttimeout = createClient<paths>({
   baseUrl: `${config.api.url}`,
+  fetch: fetchWithRetry,
 });
 
 // This authMiddleware injects the auth headers for each API call
@@ -104,8 +122,24 @@ const authMiddleware: Middleware = {
   },
 };
 
+// the GENES Fortinet appliance deterministically drops Firefox's empty-body
+// POSTs over HTTP/2 (HEADERS+END_STREAM, no DATA frame); always send a body
+// null, not {}: a route with an optional body model would validate {} against it
+const emptyBodyMiddleware: Middleware = {
+  onRequest: ({ request }) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD' && request.body === null) {
+      const headers = new Headers(request.headers);
+      headers.set('Content-Type', 'application/json');
+      return new Request(request, { body: 'null', headers });
+    }
+    return undefined;
+  },
+};
+
 api.use(authMiddleware);
 api_withouttimeout.use(authMiddleware);
+api.use(emptyBodyMiddleware);
+api_withouttimeout.use(emptyBodyMiddleware);
 
 /**
  * Authentication methods
@@ -319,6 +353,7 @@ export function useCreateValidSetImage() {
         scheme?: string | null;
         col_id?: string | null;
         col_label?: string | null;
+        cols_label?: string[];
         n_eval?: number | null;
       },
     ) => {
@@ -336,6 +371,7 @@ export function useCreateValidSetImage() {
             labels_upload_id: labelsStaged ? labelsStaged.uploadId : null,
             col_id: params.col_id ?? null,
             col_label: params.col_label ?? null,
+            cols_label: params.cols_label ?? [],
             scheme: params.scheme ?? null,
             n_eval: params.n_eval ?? null,
           },
@@ -452,10 +488,14 @@ export function useDuplicateProject() {
       const URL = config.api.url.replace(/\/$/, '');
       const headers = getAuthHeaders(authenticatedUser)?.headers;
       try {
-        const res = await axios.post(`${URL}/projects/duplicate`, null, {
-          params: { project_slug: projectSlug },
-          headers,
-        });
+        const res = await axios.post(
+          `${URL}/projects/duplicate`,
+          {},
+          {
+            params: { project_slug: projectSlug },
+            headers,
+          },
+        );
         notify({ type: 'success', message: 'Project duplicated.' });
         return res.data as string;
       } catch (error) {
@@ -592,6 +632,12 @@ export function useProject(projectSlug?: string) {
   // 2. create a fetchTrigger, a quick boolean which we will use to trigger an API call
   const [fetchTrigger, setFetchTrigger] = useState<boolean>(false);
   const { notify } = useNotifications();
+  // this hook is polled: tolerate transient failures before notifying
+  const failures = useRef(0);
+  const lastProject = useRef<{
+    slug: string;
+    data: paths['/projects/{project_slug}']['get']['responses'][200]['content']['application/json'];
+  } | null>(null);
 
   // 3. use an internal state to store the project thanks to useAsyncMemo
   const project = useAsyncMemo(async () => {
@@ -602,9 +648,15 @@ export function useProject(projectSlug?: string) {
         },
       });
       if (res.error) {
+        failures.current += 1;
+        const previous =
+          lastProject.current?.slug === projectSlug ? lastProject.current.data : null;
+        if (failures.current < 3 && previous) return previous;
         notify({ type: 'error', message: formatApiError(res.error) });
         return null;
       }
+      failures.current = 0;
+      lastProject.current = { slug: projectSlug, data: res.data };
       //return res.data.params;
       return res.data;
     }
@@ -1870,6 +1922,28 @@ export function useComputeModelPrediction(projectSlug: string | null, batchSize:
 }
 
 /**
+ * Predict a single text with a model
+ */
+export function usePredictElement(projectSlug: string | null) {
+  const { notify } = useNotifications();
+  const predictElement = useCallback(
+    async (model_name: string, scheme: string, text: string) => {
+      if (!projectSlug) return null;
+      const res = await api.POST('/models/predict/element', {
+        params: { query: { project_slug: projectSlug, model_name, scheme } },
+        body: { text },
+      });
+      if (res.data && !res.error) return res.data;
+      notify({ type: 'error', message: formatApiError(res.error) });
+      return null;
+    },
+    [projectSlug, notify],
+  );
+
+  return { predictElement };
+}
+
+/**
  * Get file features
  */
 export function useGetFeaturesFile(projectSlug: string | null) {
@@ -1957,7 +2031,9 @@ export function useGetAnnotationsFile(projectSlug: string | null) {
 
         if (!res.error) {
           notify({ type: 'success', message: 'Exporting annotated data.' });
-          saveAs(res.data, `annotations_${projectSlug}_${scheme}_${dataset}.${format}`);
+          // "all" covers every scheme and dataset, no dataset suffix
+          const suffix = scheme === 'all' ? '' : `_${dataset}`;
+          saveAs(res.data, `annotations_${projectSlug}_${scheme}${suffix}.${format}`);
         }
         return true;
       }
@@ -1981,6 +2057,7 @@ export function useGetPredictionsFile(projectSlug: string | null) {
       dataset: string = 'all',
       scheme: string = '',
       kind: string = 'bert',
+      labels: string[] = [],
     ) => {
       if (projectSlug) {
         const res = await api.GET('/export/prediction', {
@@ -1991,6 +2068,7 @@ export function useGetPredictionsFile(projectSlug: string | null) {
               format: format,
               dataset: dataset,
               kind: kind,
+              labels: labels.length > 0 ? labels : undefined,
             },
           },
           parseAs: 'blob',
@@ -1998,7 +2076,11 @@ export function useGetPredictionsFile(projectSlug: string | null) {
 
         if (!res.error) {
           notify({ type: 'success', message: 'Exporting predicted data.' });
-          saveAs(res.data, `predictions_${projectSlug}_${model}_${scheme}_${dataset}.${format}`);
+          const suffix = labels.length > 0 ? '_filtered' : '';
+          saveAs(
+            res.data,
+            `predictions_${projectSlug}_${model}_${scheme}_${dataset}${suffix}.${format}`,
+          );
         }
         return true;
       }
@@ -2357,6 +2439,7 @@ export function useGetServer(projectState: ProjectStateModel | null) {
     memory: data?.memory,
     disk: data?.disk,
     mail_available: data?.mail_available,
+    allow_export: data?.allow_export,
     messages: data?.messages,
     reFetchQueueState: reFetch,
   };
@@ -2898,13 +2981,18 @@ export function useGetCompareSchemes(
   };
 }
 
+// kinds accepted by /stop: a category or a task name
+export type StopProcessKind = NonNullable<
+  NonNullable<paths['/stop']['post']['parameters']['query']>['kind']
+>;
+
 /**
  * Stop all process for a user
  */
 export function useStopProcesses(projectSlug: string | null) {
   const { notify } = useNotifications();
   const stopProcesses = useCallback(
-    async (kind: string = 'all', uniqueId: string | null = null) => {
+    async (kind: StopProcessKind = 'all', uniqueId: string | null = null) => {
       const res = await api.POST('/stop', {
         params: {
           query: {
@@ -2926,7 +3014,10 @@ export function useStopProcesses(projectSlug: string | null) {
 
 // what the annotations-import form provides: the API model with the csv
 // content in place of the upload_id the backend expects
-export type AnnotationsDataPayload = Omit<AnnotationsDataModel, 'upload_id'> & { csv: string };
+export type AnnotationsDataPayload = Omit<AnnotationsDataModel, 'upload_id' | 'train_only'> & {
+  csv: string;
+  train_only?: boolean;
+};
 
 /**
  * Post annotation file
@@ -2934,7 +3025,6 @@ export type AnnotationsDataPayload = Omit<AnnotationsDataModel, 'upload_id'> & {
  * by upload_id in the (small) JSON payload.
  */
 export function usePostAnnotationsFile(projectSlug: string | null) {
-  const { notify } = useNotifications();
   const { uploadChunked } = useChunkedUpload();
   const postAnnotationsFile = useCallback(
     async (annotationsset: AnnotationsDataPayload) => {
@@ -2947,12 +3037,17 @@ export function usePostAnnotationsFile(projectSlug: string | null) {
         params: {
           query: { project_slug: projectSlug },
         },
-        body: { ...omit(annotationsset, 'csv'), upload_id: uploadId },
+        body: {
+          ...omit(annotationsset, 'csv'),
+          train_only: annotationsset.train_only ?? true,
+          upload_id: uploadId,
+        },
       });
-      if (!res.error) notify({ type: 'success', message: 'Annotations set uploaded.' });
-      else throw new Error(formatApiError(res.error));
+      if (res.error) throw new Error(formatApiError(res.error));
+      // number of annotations imported per dataset
+      return res.data;
     },
-    [notify, projectSlug, uploadChunked],
+    [projectSlug, uploadChunked],
   );
   return postAnnotationsFile;
 }
@@ -3065,7 +3160,11 @@ export function useDeleteImagePrompt(projectSlug: string | null) {
       const url = `${baseUrl}/prompts/delete?project_slug=${encodeURIComponent(
         projectSlug,
       )}&prompt_id=${encodeURIComponent(promptId)}`;
-      const res = await fetch(url, { method: 'POST', headers: _authHeaders() });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ..._authHeaders() },
+        body: '{}',
+      });
       if (!res.ok) {
         notify({ type: 'error', message: `HTTP ${res.status}` });
         return false;
@@ -3091,7 +3190,11 @@ export function useComputePromptSimilarity(projectSlug: string | null) {
       const url = `${baseUrl}/prompts/similarity/compute?project_slug=${encodeURIComponent(
         projectSlug,
       )}&prompt_id=${encodeURIComponent(promptId)}&dataset=${encodeURIComponent(dataset)}`;
-      const res = await fetch(url, { method: 'POST', headers: _authHeaders() });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ..._authHeaders() },
+        body: '{}',
+      });
       if (!res.ok) {
         const detail = await res.json().catch(() => null);
         notify({ type: 'error', message: detail?.detail || `HTTP ${res.status}` });
@@ -3142,13 +3245,12 @@ export function useGetPromptSimilarityFile(projectSlug: string | null) {
  */
 export function useProjectNameAvailable() {
   const testProjectName = useCallback(async (project_name: string) => {
-    const res = await api.GET('/projects/status', {
+    const res = await api.GET('/projects/name/available', {
       params: {
         query: { project_name: project_name },
       },
     });
-    if (res.data) return res.data === 'not existing' ? true : false;
-    else return false;
+    return res.data === true;
   }, []);
   return testProjectName;
 }
@@ -3190,13 +3292,13 @@ export function useCopyExistingData() {
 }
 
 /**
- * Restart the queue
+ * Stop every task and reset the server memory
  */
 export function useRestartQueue() {
   const { notify } = useNotifications();
   const restartQueue = useCallback(async () => {
     const res = await api.POST('/server/restart', {});
-    if (!res.error) notify({ type: 'success', message: 'Queue restarted.' });
+    if (!res.error) notify({ type: 'success', message: 'Memory reset, running tasks stopped.' });
     return true;
   }, [notify]);
   return { restartQueue };
@@ -3522,7 +3624,7 @@ export function useGetCodebookMessages(projectSlug: string | null) {
  * Get messages
  */
 
-export function useGetMessages(kind: 'user' | 'system' | 'project', from_user: string | null) {
+export function useGetMessages(kind: 'system' | 'project' | 'user', from_user: string | null) {
   const [fetchTrigger, setFetchTrigger] = useState<boolean>(false);
 
   const getMessages = useAsyncMemo(async () => {
@@ -3708,10 +3810,14 @@ export function useUploadPrepareFile() {
     async (file: File): Promise<PrepareSessionModel> => {
       const url = config.api.url.replace(/\/$/, '');
       const { uploadId } = await uploadChunked(file);
-      const res = await axios.post<PrepareSessionModel>(`${url}/toolbox/upload`, null, {
-        params: { upload_id: uploadId },
-        headers: getAuthHeaders(authenticatedUser)?.headers,
-      });
+      const res = await axios.post<PrepareSessionModel>(
+        `${url}/toolbox/upload`,
+        {},
+        {
+          params: { upload_id: uploadId },
+          headers: getAuthHeaders(authenticatedUser)?.headers,
+        },
+      );
       return res.data;
     },
     [authenticatedUser, uploadChunked],

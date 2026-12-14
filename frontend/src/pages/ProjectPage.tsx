@@ -1,8 +1,9 @@
-import { FC, useEffect, useMemo, useState } from 'react';
+import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { LabelsManagement } from '../components/LabelsManagement';
 import { ProjectPageLayout } from '../components/layout/ProjectPageLayout';
+import { useNotifications } from '../core/notifications';
 import { useAppContext } from '../core/useAppContext';
 
 import { CodebookDisplay } from '../components/CodeBookDisplay';
@@ -53,6 +54,23 @@ export const ProjectPage: FC = () => {
   if (!fromCreatePage && searchParams.get('fromCreatePage') === 'true') {
     setFromCreatePage(true);
   }
+
+  // image project just created: report what the metadata table did not match
+  const { notify } = useNotifications();
+  const metadataReported = useRef(false);
+  const nImagesWithoutMetadata = project?.params.n_images_without_metadata ?? 0;
+  const nRowsWithoutImage = project?.params.n_metadata_rows_without_image ?? 0;
+  useEffect(() => {
+    if (searchParams.get('fromCreatePage') !== 'true' || metadataReported.current) return;
+    if (project?.params.project_slug !== projectSlug) return;
+    metadataReported.current = true;
+    if (nImagesWithoutMetadata + nRowsWithoutImage > 0) {
+      notify({
+        type: 'warning',
+        message: `Metadata table: ${nImagesWithoutMetadata} image(s) without a row, ${nRowsWithoutImage} row(s) without an image. Check the file name column if this is unexpected.`,
+      });
+    }
+  }, [searchParams, project, projectSlug, nImagesWithoutMetadata, nRowsWithoutImage, notify]);
 
   // if conditions, navigate to the tag page
   useEffect(() => {

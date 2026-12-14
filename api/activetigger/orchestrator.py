@@ -2,7 +2,6 @@
 Define the orchestrator and launch the instance that will span projects
 Each project share a few elements:
 - database manager
-- queue
 - users management
 - messages management
 """
@@ -10,20 +9,38 @@ Each project share a few elements:
 import asyncio
 import os
 import shutil
+import threading
 import time
 import traceback
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from itertools import groupby
 from pathlib import Path
 from typing import Any, cast
 
 import pandas as pd
 import psutil
 import pyarrow.parquet as pq
+from fastapi.encoders import jsonable_encoder
 from jose import jwt
+from task_manager.tasks.create_project_task import CreateProjectTask, CreateProjectTaskInputs
+from task_manager.tasks.duplicate_project_task import (
+    DuplicateProjectTask,
+    DuplicateProjectTaskInputs,
+)
 
 from activetigger import __version__
 from activetigger.config import config
-from activetigger.datamodels import DatasetModel, LMComputing, ProjectBaseModel, ServerStateModel
+from activetigger.datamodels import (
+    AuthUserModel,
+    DatasetModel,
+    ProjectBaseModel,
+    ProjectModel,
+    ProjectStatus,
+    ServerStateModel,
+    TaskComputing,
+    TaskEndedEvent,
+)
 from activetigger.db import DBException
 from activetigger.db.manager import DatabaseManager
 from activetigger.errors import (
@@ -35,14 +52,14 @@ from activetigger.errors import (
 from activetigger.functions import (
     get_dir_size,
     get_gpu_memory_info,
+    normalize_project_name,
     sanitize_uploaded_filename,
     slugify,
 )
 from activetigger.messages import Messages
 from activetigger.monitoring import Monitoring
-from activetigger.project import Project
-from activetigger.queue_manager import Queue
-from activetigger.tasks.duplicate_project import DuplicateProject
+from activetigger.project import Project, _detect_span_scheme
+from activetigger.task_registry import TaskRegistry
 from activetigger.toolbox import Toolbox
 from activetigger.uploads import get_upload_staging
 from activetigger.users import Users
@@ -57,17 +74,15 @@ class Orchestrator:
     starting_time: float
     db_name: str
     jwt_algorithm: str
-    n_workers_cpu: int
-    n_workers_gpu: int
     path: Path
     path_models: Path
     projects: dict[str, Project]
     db_manager: DatabaseManager
-    queue: Queue
     users: Users
     messages: Messages
     max_projects: int
-    project_creation_ongoing: dict[str, Project]
+
+    task_registry: TaskRegistry
     monitoring: Monitoring
     toolbox: Toolbox
 
@@ -79,8 +94,6 @@ class Orchestrator:
 
         self.max_projects = config.max_loaded_projects
         self.jwt_algorithm = config.jwt_algorithm
-        self.n_workers_cpu = config.n_workers_cpu
-        self.n_workers_gpu = config.n_workers_gpu
 
         # Define path
         self.path: Path = Path(config.data_path) / "projects"
@@ -104,10 +117,6 @@ class Orchestrator:
 
         # attributes of the server
         self.db_manager = DatabaseManager()
-        self.queue = Queue(
-            nb_workers_cpu=self.n_workers_cpu,
-            nb_workers_gpu=self.n_workers_gpu,
-        )
         self.messages = Messages(self.db_manager)
         self.users = Users(self.db_manager, self.messages)
 
@@ -119,20 +128,21 @@ class Orchestrator:
         except Exception as e:
             print(f"Failed to sync instance generative credentials: {e}")
         self.monitoring = Monitoring(self.db_manager)
-        self.toolbox = Toolbox(self.queue)
 
         # projects in memory
         self.projects = {}
-
-        # projects in creation
-        self.project_creation_ongoing = {}
-
-        # projects being duplicated (filesystem copy in the queue + pending
-        # DB clone in the main process).
-        self.project_duplication_ongoing: dict[str, dict[str, Any]] = {}
-
+        # a request and a task callback must not load the same project twice
+        self._project_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+        self.task_registry = TaskRegistry(monitoring=self.monitoring)
+        self.toolbox = Toolbox(self.task_registry)
+        # subscribe orchestrator-level bookkeeping in task registry
+        self.task_registry.subscribe_task_end(self._on_task_ended)
         # store creation errors so they survive project cleanup
         self.creation_errors: dict[str, str] = {}
+        # folders claimed for a creation that has no task yet:
+        # slug -> (expiry, username, project name)
+        self._name_reservations: dict[str, tuple[float, str, str]] = {}
+        self._name_lock = threading.Lock()
 
         # cached heavy system stats (refreshed every _heavy_stats_interval seconds)
         self._heavy_stats_interval = 30
@@ -145,6 +155,12 @@ class Orchestrator:
         self._running = True
         self._update_task: asyncio.Task | None = None
         self.ensure_update_task()
+
+        # pick up the tasks a previous API process left in celery
+        try:
+            print(f"Celery tasks restored at startup: {self.task_registry.restore()}")
+        except Exception as e:
+            print(f"Error while restoring celery tasks at startup: {e}")
 
         # create the demo project if not existing at startup
         try:
@@ -161,13 +177,14 @@ class Orchestrator:
         the loop when the orchestrator was instantiated outside one
         (module-import-time init, tests).
         """
-        self.queue.ensure_update_task()
         if self._update_task is not None and not self._update_task.done():
             return
         try:
-            self._update_task = asyncio.create_task(self._update(timeout=config.update_timeout))
+            loop = asyncio.get_running_loop()
         except RuntimeError:
             self._update_task = None
+            return
+        self._update_task = loop.create_task(self._update(timeout=config.update_timeout))
 
     def __del__(self):
         """
@@ -177,118 +194,100 @@ class Orchestrator:
         if self._update_task:
             self._update_task.cancel()
         self._running = False
-        del self.queue
         print("Server off")
 
-    def reset(self):
+    def reset(self, username: str = "system"):
         """
-        Erase the waiting queue and projects in memory
+        Stop every task and erase the projects in memory
         """
-        self.queue.restart()
+        self.task_registry.stop_all_tasks()
+        # explicit del to reset memory
+        for p in self.projects.values():
+            del p
         self.projects = {}
-        self.project_creation_ongoing = {}
-        self.project_duplication_ongoing = {}
 
-    def starting_project_creation(self, project: ProjectBaseModel, username: str) -> str:
+    def _new_project(self, project_slug: str) -> Project:
         """
-        Start the project creation
+        Instantiate a project on its orchestrator-owned computing list
         """
-        project_slug = self.check_project_name(project.project_name)
-        if project_slug in ["new", "logs"]:
-            raise InvalidInputError("This project name is not valid - reserved word")
-        # the upload endpoint sanitized the filename on disk; resolve the
-        # client-provided name to the same form or the task won't find the file
-        if project.filename is not None:
-            project.filename = sanitize_uploaded_filename(project.filename)
-        self.project_creation_ongoing[project_slug] = Project(
+        p = Project(
             project_slug,
-            self.queue,
             self.db_manager,
+            task_registry=self.task_registry,
             path_models=self.path_models,
             users=self.users,
             messages=self.messages,
         )
-        # dispatch on kind before enqueuing (see docs/image-projects-strategy.md)
-        if getattr(project, "kind", "text") == "image":
-            self.project_creation_ongoing[project_slug].start_project_creation_imagexp(
-                params=project,
-                username=username,
-                path=self.path,
-            )
-        else:
-            self.project_creation_ongoing[project_slug].start_project_creation(
-                params=project,
-                username=username,
-                path=self.path,
-            )
+        return p
+
+    def starting_project_creation(
+        self, project: ProjectBaseModel, username: str, project_slug: str
+    ) -> str:
+        """
+        Start the project creation in the folder claimed under project_slug
+        """
+        # the upload endpoint sanitized the filename on disk; resolve the
+        # client-provided name to the same form or the task won't find the file
+        if project.filename is not None:
+            project.filename = sanitize_uploaded_filename(project.filename)
+
+        # test if the name of the column is specified (image projects set their own)
+        if project.kind != "image":
+            if project.col_id is None or project.col_id == "":
+                raise InvalidInputError("No column selected for the id")
+            if project.cols_text is None or len(project.cols_text) == 0:
+                raise InvalidInputError("No column selected for the text")
+
+        project.dir = self.path.joinpath(project_slug)
+
+        # the error of a previous attempt must not be read as this one's
+        self.creation_errors.pop(project_slug, None)
+
+        # start a create project task
+        task_inputs = CreateProjectTaskInputs(
+            image_project=getattr(project, "kind", "text") == "image",
+            project_slug=project_slug,
+            params=project,
+            user=username,
+            data_all=config.data_all,
+            train_file=config.train_file,
+            valid_file=config.valid_file,
+            test_file=config.test_file,
+            features_file=config.features_file,
+            random_seed=project.seed,
+        )
+
+        self.task_registry.start_task(CreateProjectTask.name, task_inputs)
         return project_slug
 
     def _sync_update_processes(self, project_lifetime: int) -> None:
         """
-        Synchronous work for the update loop (runs in a thread to avoid
-        blocking the async event loop).
+        Synchronous housekeeping for the update loop (runs in a thread to avoid
+        blocking the async event loop); task results arrive through the callbacks.
         """
         timer = time.time()
 
-        # Run project update_processes BEFORE clean_old_processes: the queue's
-        # _refresh_states transitions completed futures to state="done", and
-        # clean_old_processes reaps anything in TERMINAL_STATES — so reaping
-        # first would drop tasks before finish_project_creation gets a chance
-        # to consume the result, leaving creating projects stuck forever.
+        # evict idle projects, never one with tasks in flight
         to_del = []
         for p, project in list(self.projects.items()):
-            try:
-                if (timer - project.starting_time) > project_lifetime:
-                    # Never evict a project with tasks in flight
-                    if project.computing:
-                        project.starting_time = timer
-                    else:
-                        to_del.append(p)
-                        continue
-                project.update_processes()
-            except Exception as e:
-                print(f"Error while updating project {p}: {e}")
-                project.errors.add(f"Error while updating processes: {e}")
+            if (timer - project.starting_time) > project_lifetime:
+                if p in self.task_registry.projects_with_running_tasks():
+                    project.starting_time = timer
+                else:
+                    to_del.append(p)
         for p in to_del:
             del self.projects[p]
-
-        # loop on creating projects
-        to_del = []
-        for p, project in list(self.project_creation_ongoing.items()):
-            try:
-                project.update_processes()
-                if project.status == "created":
-                    to_del.append(p)
-                if project.status == "error":
-                    errors = project.errors.state()
-                    if errors:
-                        self.creation_errors[p] = errors[-1][0]
-                    else:
-                        self.creation_errors[p] = "Unknown error during project creation"
-                    self.clean_unfinished_project(project_slug=p)
-                    to_del.append(p)
-            except Exception as e:
-                print(f"Error while updating project {p}: {e}")
-                self.creation_errors[p] = str(e)
-                self.clean_unfinished_project(project_slug=p)
-                to_del.append(p)
-        for p in to_del:
-            self.project_creation_ongoing.pop(p, None)
-
-        # finalize in-flight project duplications (copy task → DB clone)
-        try:
-            self._sync_finish_duplications()
-        except Exception as e:
-            print(f"Error while finishing duplications: {e}")
-
-        # Reap terminal/stuck tasks last, after results have been consumed.
-        self.queue.clean_old_processes(timeout=4)
 
         # drop abandoned chunked-upload staging sessions
         try:
             get_upload_staging().clean_old()
         except Exception as e:
             print(f"Error while cleaning staged uploads: {e}")
+
+        try:
+            self.task_registry.maybe_reconcile()
+        except Exception as e:
+            print(f"Error while reconciling tasks with the workers: {e}")
 
     def _collect_heavy_stats(self) -> dict:
         """
@@ -381,21 +380,26 @@ class Orchestrator:
         Heavy system stats (CPU, memory, disk, GPU) come from the
         periodically refreshed cache (_heavy_stats_cache).
         """
+        # every tasks
+        tasks = list(self.task_registry.all_computing_tasks())
+
+        def key_project(t: TaskComputing) -> str:
+            return cast(str, t.project_slug)
+
+        tasks_sorted = [t for t in tasks if t.project_slug is not None]
+        tasks_sorted.sort(key=key_project)
+        tasks_by_projects = groupby(tasks_sorted, key=key_project)
+
         # active projects in the orchestrator
         active_projects = {
             p: [
-                {"unique_id": c.unique_id, "user": c.user, "kind": c.kind, "time": c.time}
-                for c in self.projects[p].computing
+                {"unique_id": c.id, "user": c.user, "kind": c.kind, "time": c.inputs.time}
+                for c in project_tasks
             ]
-            for p in self.projects
+            for p, project_tasks in tasks_by_projects
         }
-
-        # running processes in the queue
-        queue = {
-            i.unique_id: i.model_dump()
-            for i in self.queue.state()
-            if i.state in ["pending", "running"]
-        }
+        # every process in flight on the celery workers
+        queue = {c.id: {"unique_id": c.id, "kind": c.kind, "state": "running"} for c in tasks}
 
         # use cached heavy stats
         stats = self._heavy_stats_cache
@@ -411,6 +415,7 @@ class Orchestrator:
             memory=stats["memory"],
             disk=stats["disk"],
             mail_available=self.messages.mail_available,
+            allow_export=config.allow_export,
             messages=self.messages.get_messages_system(),
         )
 
@@ -421,16 +426,129 @@ class Orchestrator:
         """
         return slugify(project_name) in self.existing_projects()
 
-    def check_project_name(self, project_name: str) -> str:
+    def user_project_names(self, username: str, exclude_slug: str | None = None) -> set[str]:
         """
-        Check if a project name is valid
+        Normalized names of the projects of a user, including the ones being created
         """
-        project_slug = slugify(project_name)
-        if self.exists(project_slug):
-            raise AlreadyExistsError("This project already exists")
-        if project_slug == "":
+        names = {
+            row[0]: (row[2] or {}).get("project_name")
+            for row in self.users.get_auth_projects(username)
+        }
+        now = time.time()
+        for slug, (expiry, user, name) in list(self._name_reservations.items()):
+            if user == username and expiry > now:
+                names[slug] = name
+        for ct in list(self.task_registry.all_computing_tasks()):
+            if ct.user != username or not ct.project_slug:
+                continue
+            if ct.kind == "create_project":
+                params = getattr(ct.inputs, "params", None)
+                names[ct.project_slug] = getattr(params, "project_name", None)
+            elif ct.kind == "duplicate_project":
+                params = getattr(ct.inputs, "target_params", None) or {}
+                names[ct.project_slug] = params.get("project_name")
+        return {
+            normalize_project_name(name)
+            for slug, name in names.items()
+            if name and slug != exclude_slug
+        }
+
+    def check_project_name(
+        self, project_name: str, username: str, exclude_slug: str | None = None
+    ) -> None:
+        """
+        Check that a project name is valid and not already used by the user
+        """
+        if slugify(project_name) == "":
             raise InvalidInputError("The project name is not valid - empty")
-        return project_slug
+        if normalize_project_name(project_name) in self.user_project_names(username, exclude_slug):
+            raise AlreadyExistsError(
+                f"You already have a project named '{project_name.strip()}', "
+                "please choose another name"
+            )
+
+    def _free_slug(self, base: str, skip_existing_dirs: bool = False) -> str:
+        """
+        First slug not taken: base, base-2, base-3... (call with the name lock held)
+        """
+        now = time.time()
+        taken = set(self.existing_projects())
+        taken.update(self.task_registry.project_creation_ongoing_computing_tasks())
+        taken.update(self.task_registry.project_duplication_ongoing_computing_tasks())
+        taken.update(s for s, r in self._name_reservations.items() if r[0] > now)
+        # folders of the projects directory that are not projects, and frontend routes
+        taken.update(["new", "logs", "static", self.path_toy_datasets.name])
+        slug = base
+        n = 2
+        while slug in taken or (skip_existing_dirs and self.path.joinpath(slug).exists()):
+            slug = f"{base}-{n}"
+            n += 1
+        return slug
+
+    def claim_project_dir(self, project_name: str, username: str, ttl: float = 120) -> Path:
+        """
+        Create the folder of a project about to be created and reserve its slug
+        (ttl=inf: until released or given a deadline with expire_project_name).
+        The slug is the slugified name, numbered if already taken (name-2, name-3...).
+        A folder with no database row, task or reservation was left by an
+        interrupted creation (API restart): it is replaced.
+        """
+        with self._name_lock:
+            self.check_project_name(project_name, username)
+            project_slug = self._free_slug(slugify(project_name))
+            project_path = self.path.joinpath(project_slug)
+            if project_path.exists():
+                print(f"Removing the leftover of an interrupted creation: {project_slug}")
+                shutil.rmtree(project_path, ignore_errors=True)
+                shutil.rmtree(self.path.joinpath("static", project_slug), ignore_errors=True)
+            project_path.mkdir(parents=True)
+            self._name_reservations[project_slug] = (time.time() + ttl, username, project_name)
+            return project_path
+
+    def claimed_project_slug(self, project_name: str, username: str) -> str:
+        """
+        Slug reserved by the user for this name (data placed before the creation call)
+        """
+        with self._name_lock:
+            now = time.time()
+            for slug, (expiry, user, name) in self._name_reservations.items():
+                if user == username and name == project_name and expiry > now:
+                    return slug
+        raise NotFoundError("No data prepared for this project, please start the creation again")
+
+    def expire_project_name(self, project_slug: str, ttl: float = 120) -> None:
+        """
+        Give a held reservation a deadline: the creation must start within ttl seconds
+        """
+        with self._name_lock:
+            if project_slug in self._name_reservations:
+                _, username, name = self._name_reservations[project_slug]
+                self._name_reservations[project_slug] = (time.time() + ttl, username, name)
+
+    def release_project_name(self, project_slug: str) -> None:
+        """
+        Drop a reservation: the creation task now holds the slug, or the claim failed
+        """
+        with self._name_lock:
+            self._name_reservations.pop(project_slug, None)
+
+    def check_project_status(self, project_slug: str) -> ProjectStatus:
+        """
+        Check project status
+        """
+
+        if project_slug in self.task_registry.project_creation_ongoing_computing_tasks():
+            return "creating"
+        if project_slug in self.task_registry.project_duplication_ongoing_computing_tasks():
+            return "duplicating"
+        if not self.exists(project_slug):
+            return "not existing"
+
+        # down
+        if project_slug not in self.projects:
+            return "down"
+
+        return "up"
 
     def create_access_token(self, data: dict, expires_min: int = 60) -> str:
         """
@@ -481,20 +599,20 @@ class Orchestrator:
         Manage the current projects in memory for an orchestrator
         """
         if len(self.projects) >= self.max_projects:
-            # only idle projects are evictable
+            # only idle projects are stopable
             idle_projects = sorted(
                 [
-                    (p, self.projects[p].starting_time)
+                    p
                     for p in self.projects
-                    if not self.projects[p].computing
+                    # check if project has computing_tasks
+                    if p not in self.task_registry.projects_with_running_tasks()
+                    # check if the project has a least ten minutes old to avoid destroying current projects
+                    and self.projects[p].starting_time < time.time() - 600
                 ],
-                key=lambda x: x[1],
+                key=lambda p: self.projects[p].starting_time,
             )
-            if (
-                idle_projects and idle_projects[0][1] < time.time() - 600
-            ):  # check if the project has a least ten minutes old to avoid destroying current projects
-                del self.projects[idle_projects[0][0]]
-                print(f"Delete project {idle_projects[0][0]} to gain memory")
+            if len(idle_projects) > 0:
+                self.stop_project(idle_projects[0])
             else:
                 print("Too many projects in the current memory")
                 raise ServerBusyError(
@@ -503,95 +621,100 @@ class Orchestrator:
 
     def start_project(self, project_slug: str) -> None:
         """
-        Load project in server
+        Load project in server (no-op when already loaded)
         """
         if not self.exists(project_slug):
             raise NotFoundError("This project does not exist")
 
-        try:
-            self.projects[project_slug] = Project(
-                project_slug,
-                self.queue,
-                self.db_manager,
-                path_models=self.path_models,
-                users=self.users,
-                messages=self.messages,
-            )
-        except Exception as e:
-            raise Exception(
-                f"Error while loading project {project_slug}: {e} - {traceback.format_exc()}"
-            ) from e
+        with self._project_locks[project_slug]:
+            if project_slug in self.projects:
+                return
+            try:
+                self.projects[project_slug] = self._new_project(project_slug)
+            except Exception as e:
+                raise Exception(
+                    f"Error while loading project {project_slug}: {e} - {traceback.format_exc()}"
+                ) from e
 
     def stop_project(self, project_slug: str) -> None:
         """
-        Stop a project
+        Unload a project from memory; refused while it has tasks in flight
         """
         if project_slug not in self.projects:
             return None
+        if project_slug in self.task_registry.projects_with_running_tasks():
+            raise InvalidInputError(
+                "This project has tasks in progress, stop them before closing it"
+            )
+        print(f"Stop project {project_slug} to gain memory")
+
         del self.projects[project_slug]
 
-    def stop_process(self, process_id: str, username: str) -> None:
-        """
-        Stop a specific process
-        """
-        self.queue.kill(process_id)
-        self.log_action(username, f"KILL PROCESS: {process_id}", "all")
+    def _on_task_ended(self, event: TaskEndedEvent) -> None:
+        """Project-level side effects of any task leaving the registry."""
+        ct = event.computing_task
+        username = ct.user  # or track the stopping user separately
 
-    def stop_user_processes(
-        self, username: str, project_slug: str | None = None, kind: str | list[str] | None = None
-    ) -> None:
-        """
-        Stop all the processes of a user
-        """
+        try:
+            # something went wrong, let's clean
+            if event.reason in ("stopped", "lost", "error"):
+                self.log_action(
+                    username, f"TASK {event.reason.upper()}: {ct.id}", ct.project_slug or "all"
+                )
 
-        # define the processes to kill
-        if kind == "all":
-            kind = [
-                "train_bert",
-                "predict_bert",
-                "train_image",
-                "predict_image",
-                "generation",
-                "feature",
-                "bertopic",
-                "train_quickmodel",
-                "predict_quickmodel",
-                "predict_with_features",
-            ]
-        if kind == "bert":
-            kind = ["train_bert", "predict_bert"]
-        if kind == "image":
-            kind = ["train_image", "predict_image"]
-        if kind in ("quick", "quickmodel"):
-            kind = ["train_quickmodel", "predict_quickmodel", "predict_with_features"]
-        if kind is None:
-            kind = "all"
-        if isinstance(kind, str) and kind != "all":
-            kind = [kind]
+                #  creation / duplication lifecycle
+                if ct.kind == "create_project" and ct.project_slug:
+                    if event.reason == "stopped":
+                        creation_error = "Project creation stopped by user"
+                    elif event.reason == "error":
+                        creation_error = event.error_message or "Project creation failed"
+                    else:
+                        creation_error = f"Creation lost ({event.error_message})"
+                    self.creation_errors[ct.project_slug] = creation_error
+                    project = self.projects.get(ct.project_slug)
+                    if project is not None:
+                        project.status = "error"
+                        project.errors.add(creation_error)
+                    self.clean_unfinished_project(project_slug=ct.project_slug)
 
-        # kill all the processes of the user
-        if project_slug is None:
-            processes = {p: self.projects[p].get_process(kind, username) for p in self.projects}
-            for project in processes:
-                for process in processes[project]:
-                    self.queue.kill(process.unique_id)
-                    if process.kind in ("train_bert", "train_image"):
-                        process = cast(LMComputing, process)
-                        self.db_manager.language_models_service.delete_model(
-                            project, process.model_name
-                        )
-        # kill all the processes of the user for a specific project
-        else:
-            if project_slug not in self.projects:
-                raise NotFoundError("This project is not loaded in memory")
-            processes_project = self.projects[project_slug].get_process(kind, username)
-            for process in processes_project:
-                self.queue.kill(process.unique_id)
-                if process.kind in ("train_bert", "train_image"):
-                    process = cast(LMComputing, process)
-                    self.db_manager.language_models_service.delete_model(
-                        project_slug, process.model_name
-                    )
+                #  a stopped (killed) or lost duplication never ran its failure hook: drop the copy
+                elif ct.kind == "duplicate_project" and event.reason in ("stopped", "lost"):
+                    shutil.rmtree(ct.inputs.target_dir, ignore_errors=True)
+                    if ct.inputs.target_static_dir:
+                        shutil.rmtree(ct.inputs.target_static_dir, ignore_errors=True)
+                    self.creation_errors.setdefault(ct.inputs.target_slug, "Duplication cancelled")
+
+                #  training lifecycle: killed/lost training leaves a phantom row
+                elif ct.kind in ("train_bert", "train_image", "train_ner") and ct.project_slug:
+                    if event.reason in ("stopped", "lost"):
+                        try:
+                            self.db_manager.language_models_service.delete_model(
+                                ct.project_slug, ct.inputs.model_name
+                            )
+                        except Exception as e:
+                            print(f"Could not delete model after {event.reason} {ct.kind}: {e}")
+                # Surface the error
+
+            #  a stopped task just stops; a failed one alerts the user who launched it
+            if event.reason in ("error", "lost") and event.error_message:
+                project = self.projects.get(ct.project_slug, None)
+                # skip what the failure callback already put on the project stack
+                if project is not None and not any(
+                    event.error_message in e[0] for e in project.errors.state()
+                ):
+                    project.errors.add(f"Task {ct.kind} {event.reason}: {event.error_message}")
+                self.messages.add_alert(
+                    username,
+                    f"**Task {ct.kind} failed**"
+                    + (f" (project {ct.project_slug})" if ct.project_slug else "")
+                    + f"\n\n```\n{event.error_message}\n```",
+                )
+
+        except Exception as e:
+            print(f"Exception in orchestrator._on_task_ended {e}")
+            raise
+
+        # TODO: here would be a goof place to generate a success message
 
     def existing_projects(self) -> list:
         """
@@ -599,7 +722,7 @@ class Orchestrator:
         """
         return self.db_manager.projects_service.existing_projects()
 
-    def delete_project(self, project_slug: str) -> None:
+    def delete_project(self, project_slug: str, username: str = "system") -> None:
         """
         Delete a project
         """
@@ -615,25 +738,27 @@ class Orchestrator:
             self.start_project(project_slug)
             project = self.projects[project_slug]
 
+        # workers must not keep writing into the deleted directory: kill, don't wait
+        self.task_registry.stop_project_tasks(project_slug, username, kill=True)
+
+        # clean current memory
+        self.projects.pop(project_slug, None)
+        self._project_locks.pop(project_slug, None)
+
         # delete the project
         try:
             project.delete()
         except Exception as e:
             raise Exception from e
 
-        # clean current memory
-        if project_slug in self.projects:
-            del self.projects[project_slug]
-
     def duplicate_project(self, source_slug: str, username: str) -> str:
         """
         Kick off the duplication of an existing project. Non-blocking.
 
-        Queues a DuplicateProject task that copies the source project directory
+        Sends a celery task that copies the source project directory
         (data, features, trained model files…) and any static export files.
-        The orchestrator update loop picks up the completed copy and clones the
-        DB rows in the main process (see `_sync_finish_duplications`). Returns
-        the target slug immediately so callers can poll `/projects/status`.
+        The task callback clones the DB rows (see DuplicateProjectCallback).
+        Returns the target slug immediately so callers can poll `/projects/status`.
         """
         if not self.exists(source_slug):
             raise NotFoundError("Source project does not exist")
@@ -649,16 +774,9 @@ class Orchestrator:
         if not Path(source_dir_str).exists():
             raise Exception(f"Source project directory missing on disk: {source_dir_str}")
 
-        # find an available target slug, accounting for in-flight duplications
-        existing = set(self.existing_projects())
-        existing.update(self.project_creation_ongoing.keys())
-        existing.update(self.project_duplication_ongoing.keys())
-        base = f"{source_slug}-copy"
-        target_slug = base
-        n = 2
-        while target_slug in existing or self.path.joinpath(target_slug).exists():
-            target_slug = f"{base}-{n}"
-            n += 1
+        # find an available target slug, accounting for in-flight creations
+        with self._name_lock:
+            target_slug = self._free_slug(f"{source_slug}-copy", skip_existing_dirs=True)
 
         target_dir = self.path.joinpath(target_slug)
         target_dir_str = str(target_dir)
@@ -668,105 +786,51 @@ class Orchestrator:
         target_params = dict(source_params)
         target_params["project_slug"] = target_slug
         source_name = source_params.get("project_name") or source_slug
-        target_params["project_name"] = f"{source_name} (copy)"
+        # the user cannot have two projects with the same name
+        user_names = self.user_project_names(username)
+        target_name = f"{source_name} (copy)"
+        n = 2
+        while normalize_project_name(target_name) in user_names:
+            target_name = f"{source_name} (copy {n})"
+            n += 1
+        target_params["project_name"] = target_name
         target_params["dir"] = target_dir_str
 
         source_static = f"{config.data_path}/projects/static/{source_slug}"
         target_static = f"{config.data_path}/projects/static/{target_slug}"
         has_static = Path(source_static).exists()
 
-        task = DuplicateProject(
-            source_dir=source_dir_str,
-            target_dir=target_dir_str,
-            source_static_dir=source_static if has_static else None,
-            target_static_dir=target_static if has_static else None,
-        )
-        task_id = self.queue.add_task("duplicate_project", target_slug, task, queue="cpu")
+        self.creation_errors.pop(target_slug, None)
+        try:
+            self.task_registry.start_task(
+                DuplicateProjectTask.name,
+                DuplicateProjectTaskInputs(
+                    user=username,
+                    project_slug=target_slug,
+                    source_slug=source_slug,
+                    target_slug=target_slug,
+                    username=username,
+                    source_dir=Path(source_dir_str),
+                    target_dir=target_dir,
+                    source_static_dir=Path(source_static) if has_static else None,
+                    target_static_dir=Path(target_static) if has_static else None,
+                    target_params=target_params,
+                ),
+            )
 
-        self.project_duplication_ongoing[target_slug] = {
-            "task_id": task_id,
-            "source_slug": source_slug,
-            "username": username,
-            "source_dir": source_dir_str,
-            "target_dir": target_dir_str,
-            "target_static": target_static,
-            "target_params": target_params,
-            "starting_time": time.time(),
-        }
+        except Exception as e:
+            raise Exception(f"Failed to start duplication: {e}") from e
 
         return target_slug
 
-    def _sync_finish_duplications(self) -> None:
-        """
-        Pick up completed DuplicateProject tasks and finish them by cloning
-        the DB rows in the main process.
-        """
-        to_del: list[str] = []
-        for target_slug, info in list(self.project_duplication_ongoing.items()):
-            task = self.queue.get(info["task_id"])
-            if task is None:
-                shutil.rmtree(info["target_dir"], ignore_errors=True)
-                shutil.rmtree(info["target_static"], ignore_errors=True)
-                self.creation_errors[target_slug] = "Duplication task disappeared"
-                to_del.append(target_slug)
-                continue
-
-            if task.state in ("pending", "running"):
-                continue
-
-            future = task.future
-            exception = future.exception() if future is not None and future.done() else None
-
-            if task.state == "cancelled" or exception is not None:
-                shutil.rmtree(info["target_dir"], ignore_errors=True)
-                shutil.rmtree(info["target_static"], ignore_errors=True)
-                self.creation_errors[target_slug] = (
-                    f"Duplication failed: {exception}" if exception else "Duplication cancelled"
-                )
-                self.queue.delete(info["task_id"])
-                to_del.append(target_slug)
-                continue
-
-            # filesystem copy succeeded — clone the DB rows
-            try:
-                self.db_manager.projects_service.duplicate_project(
-                    source_slug=info["source_slug"],
-                    target_slug=target_slug,
-                    target_parameters=info["target_params"],
-                    user_name=info["username"],
-                    source_dir=info["source_dir"],
-                    target_dir=info["target_dir"],
-                )
-                self.log_action(
-                    info["username"],
-                    f"DUPLICATE PROJECT: {info['source_slug']} -> {target_slug}",
-                    target_slug,
-                )
-            except Exception as e:
-                shutil.rmtree(info["target_dir"], ignore_errors=True)
-                shutil.rmtree(info["target_static"], ignore_errors=True)
-                self.creation_errors[target_slug] = f"DB duplication failed: {e}"
-
-            self.queue.delete(info["task_id"])
-            to_del.append(target_slug)
-
-        for slug in to_del:
-            self.project_duplication_ongoing.pop(slug, None)
-
-    def clean_unfinished_project(
-        self, project_slug: str | None = None, project_name: str | None = None
-    ) -> None:
+    def clean_unfinished_project(self, project_slug: str) -> None:
         """
         Clean a project that is not loadable
         Careful : this will delete all the data of the project
         """
+        project_slug_verif = project_slug
 
-        if project_slug is not None:
-            project_slug_verif = project_slug
-        elif project_name is not None:
-            project_slug_verif = slugify(project_name)
-        else:
-            raise Exception("No project specified")
+        self.task_registry.stop_project_tasks(project_slug_verif)
 
         # remove from database
         self.db_manager.projects_service.delete_project(project_slug_verif)
@@ -778,10 +842,6 @@ class Orchestrator:
             ## remove static files
             if Path(f"{config.data_path}/projects/static/{project_slug_verif}").exists():
                 shutil.rmtree(f"{config.data_path}/projects/static/{project_slug_verif}")
-
-        # remove from memory
-        if project_slug_verif in self.project_creation_ongoing:
-            del self.project_creation_ongoing[project_slug_verif]
 
     def create_demo_project(self, project_name: str, username: str) -> None:
         """
@@ -817,7 +877,7 @@ class Orchestrator:
             n_train=1000,
             n_test=500,
         )
-        self.starting_project_creation(project, username)
+        self.starting_project_creation(project, username, project_slug)
 
     def available_storage(self, username: str) -> bool:
         """
@@ -846,12 +906,103 @@ class Orchestrator:
                 ]
         return toy_datasets
 
+    def finish_project_creation(
+        self,
+        username: str,
+        project: ProjectModel,
+        import_trainset_labels: pd.DataFrame | None = None,
+        import_validset_labels: pd.DataFrame | None = None,
+        import_testset_labels: pd.DataFrame | None = None,
+    ) -> None:
+        """
+        Finish the creation from the worker result (called by the task callback)
+        """
+        # add the project to the database
+        self.db_manager.projects_service.add_project(
+            project.project_slug, jsonable_encoder(project), username
+        )
 
-orchestrator = None
+        # add the default scheme if needed
+        if import_trainset_labels is None or len(import_trainset_labels.columns) == 0:
+            self.db_manager.projects_service.add_scheme(
+                project.project_slug, config.default_scheme, [], "multiclass", "system"
+            )
+
+        # if labels/schemes to import, add them to the database
+        else:
+            for col in import_trainset_labels.columns:
+                scheme_name = col.replace("dataset_", "")
+                non_null = import_trainset_labels[col].dropna().astype(str)
+                # no span scheme on image projects
+                span_kind, span_labels = (
+                    (False, []) if project.kind == "image" else _detect_span_scheme(non_null)
+                )
+                if span_kind:
+                    scheme_type = "span"
+                    scheme_labels = span_labels
+                else:
+                    delimiters = non_null.str.contains("|", regex=False).sum()
+                    if delimiters < 5:
+                        scheme_type = "multiclass"
+                        scheme_labels = list(non_null.unique())
+                    else:
+                        scheme_type = "multilabel"
+                        scheme_labels = list(non_null.str.split("|").explode().unique())
+                self.db_manager.projects_service.add_scheme(
+                    project.project_slug,
+                    scheme_name,
+                    scheme_labels,
+                    scheme_type,
+                    "system",
+                )
+                elements = [
+                    {"element_id": element_id, "annotation": label, "comment": ""}
+                    for element_id, label in import_trainset_labels[col].dropna().items()
+                ]
+                self.db_manager.projects_service.add_annotations(
+                    dataset="train",
+                    user_name=username,
+                    project_slug=project.project_slug,
+                    scheme=scheme_name,
+                    elements=elements,
+                )
+                if import_validset_labels is not None and col in import_validset_labels.columns:
+                    elements = [
+                        {"element_id": element_id, "annotation": label, "comment": ""}
+                        for element_id, label in import_validset_labels[col].dropna().items()
+                    ]
+                    self.db_manager.projects_service.add_annotations(
+                        dataset="valid",
+                        user_name=username,
+                        project_slug=project.project_slug,
+                        scheme=scheme_name,
+                        elements=elements,
+                    )
+                if import_testset_labels is not None and col in import_testset_labels.columns:
+                    elements = [
+                        {"element_id": element_id, "annotation": label, "comment": ""}
+                        for element_id, label in import_testset_labels[col].dropna().items()
+                    ]
+                    self.db_manager.projects_service.add_annotations(
+                        dataset="test",
+                        user_name=username,
+                        project_slug=project.project_slug,
+                        scheme=scheme_name,
+                        elements=elements,
+                    )
+
+        # add user authorizations
+        self.users.set_auth(
+            AuthUserModel(username=username, project_slug=project.project_slug, status="manager")
+        )
 
 
-def get_orchestrator():
-    global orchestrator
-    if orchestrator is None:
-        orchestrator = Orchestrator()
-    return orchestrator
+_orchestrator: Orchestrator | None = None
+
+
+# TODO: remove get orchestrator pass orchestrator instance in controllers from fastApi dependency or nested in project
+def get_orchestrator() -> Orchestrator:
+    global _orchestrator
+    if _orchestrator is None:
+        _orchestrator = Orchestrator()
+    return _orchestrator

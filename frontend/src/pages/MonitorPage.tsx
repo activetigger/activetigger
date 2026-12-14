@@ -21,6 +21,7 @@ import {
   useUsers,
 } from '../core/api';
 import { useAuth } from '../core/useAuth';
+import { displayTime } from '../core/utils';
 
 interface Computation {
   unique_id: string;
@@ -403,7 +404,7 @@ export const MonitorPage: FC = () => {
                 <h2 className="subtitle">Monitor active projects</h2>
 
                 <button className="btn btn-danger m-1" onClick={restartQueue}>
-                  Restart memory & queue
+                  Reset memory & stop tasks
                 </button>
 
                 {Object.keys(activeProjects || {}).map((project) => (
@@ -500,9 +501,9 @@ export const MonitorPage: FC = () => {
                         <td>{p.parameters?.kind ?? 'text'}</td>
                         <td>{p.project_slug}</td>
                         <td>{p.created_by}</td>
-                        <td>{p.created_at}</td>
+                        <td>{displayTime(p.created_at)}</td>
                         <td>{p.size?.toFixed(1) ?? '-'}</td>
-                        <td>{p.last_activity ?? '-'}</td>
+                        <td>{p.last_activity ? displayTime(p.last_activity) : '-'}</td>
                         <td>{p.user_right}</td>
                         <td>
                           {p.user_right === 'none' ? (

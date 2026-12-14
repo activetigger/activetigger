@@ -1,7 +1,7 @@
-# Active Tigger
+# ActiveTigger
 
 [![License](https://img.shields.io/badge/license-EUPL1.2-blue.svg)](https://github.com/activetigger/activetigger/blob/main/LICENSE.md)
-[![Python Version](https://img.shields.io/badge/python-3.11+-blue)](https://www.python.org/downloads/)
+[![Python Version](https://img.shields.io/badge/python-3.13+-blue)](https://www.python.org/downloads/)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688)
 ![React](https://img.shields.io/badge/React-18.3-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.4-3178C6)
@@ -21,9 +21,8 @@ Designed primarily by researchers in social sciences, its use can extend to all 
 
 Schultz, E., Boelaert, J., Morin, A., Bonutti D'Agostini, E., Claesson, A., & Chatelain, A., Ollion, É. (2026). ActiveTigger: An open source collaborative text annotation software for computational social sciences. In Proceedings of the 18th International Conference on Statistical Analysis of Textual Data (JADT 2026 https://jadt2026.unipa.it/), Palermo, Italy, July 8–10, 2026.
 
-
 ## Run the app with Docker (recommended)
- 
+
 :warning: If you don't already have it installed, install docker/docker compose first :whale:. You need the docker daemon running to proceed.
 
 Clone the current repository.
@@ -47,6 +46,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml -p activetigger u
 ```
 
 The configuration file is `./docker/.env` to set the environment variables. If you want to change the default `root` password you need to modify it.
+
+> [!WARNING]
+> The API container runs as `USER_ID`/`GROUP_ID` from `docker/.env` (default `1000`/`1000`) and writes into the cloned `api/` directory. If the clone is owned by another user (for instance after `sudo git clone`, or if your user id is not 1000). Before the first `up`, set `USER_ID` and `GROUP_ID` in `docker/.env` to the output of `id -u` and `id -g`, or `chown` the clone to `1000:1000`.
 
 Docker will start:
 
@@ -72,6 +74,16 @@ First, clone the repository
 
 ```bash
 git clone https://github.com/activetigger/activetigger.git
+```
+
+### Redis dependency
+
+Redis database is needed for the task manager.
+You'll need one instance.
+
+```bash
+sudo apt install redis
+sudo systemctl start redis
 ```
 
 ### Install the Python API
@@ -107,9 +119,26 @@ Add a specific `config.yaml` file in the api directory if you want to specify th
 Launch the server (on 0.0.0.0 port 5000 by default, you can configure exposed port if needed with -p PORTNUM):
 
 ```bash
+# CPU workers
+uv run celery-worker-cpu &
+
+# GPU worker (dev mode)
+uv run celery-worker-gpu &
+
+# API
 uv run python -m activetigger
 ```
 
+Tasks (project creation, features, training, prediction) run in celery workers which need a redis broker. Start redis (for instance `docker run -p 6379:6379 redis`) and, from the `api` directory, the two worker pools in separate terminals:
+
+```bash
+uv run celery-worker-cpu
+uv run celery-worker-gpu
+```
+
+The workers read `api/.env` like the API (see `.env.sample`): `REDIS_URL` (default `redis://localhost:6379`), `ORCHESTRATOR_API_URL` (default `http://localhost:5000`, must match the `-p` port of the API), `WORKER_LOGLEVEL` (default `INFO`), `N_WORKERS_CPU`, `N_WORKERS_GPU` and `CALLBACK_RETRY_WINDOW` (seconds a worker retries to deliver a task result to the API, default 3600). The callback routes are protected by a shared secret, `TASK_CALLBACK_TOKEN`, generated in `$DATA_PATH/.task_callback_token` when unset.
+
+Both pools must run with the prefork pool, which is what the two commands above do. Do not start a worker with `--pool=solo`: a solo worker runs the task in its main process and answers no control command until the task ends. The API regularly asks the workers which tasks they hold and cannot tell a silent worker from a dead one, so after a few minutes it would report the task as lost while it is still running, and ignore its result.
 
 #### Check the API
 
@@ -192,11 +221,10 @@ Contributions are welcome! Please read the [Contributing Guide](CONTRIBUTING.md)
 
 ## Funding
 
-The development of Active Tigger is supported by : [DRARI Île-de-France](https://www.enseignementsup-recherche.gouv.fr/fr/drari-ile-de-france) [ECODEC](https://labex-ecodec.ensae.fr/) [Progedo](https://www.progedo.fr/) [ANR Pantagruel](https://anr.fr/Projet-ANR-23-IAS1-0001)
+The development of ActiveTigger is supported by : [DRARI Île-de-France](https://www.enseignementsup-recherche.gouv.fr/fr/drari-ile-de-france) [ECODEC](https://labex-ecodec.ensae.fr/) [Progedo](https://www.progedo.fr/) [ANR Pantagruel](https://anr.fr/Projet-ANR-23-IAS1-0001)
 
 ## AI Disclosure
 
 We use Claude Code to develop part of the code. Nevertheless, all content is reviewed at least by a human, and we try to keep the code auditable.
 
-
-[^1]: The current version is a refactor of [R Shiny ActiveTigger app (Julien Boelaert & Etienne Ollion)](https://gitlab.univ-lille.fr/julien.boelaert/activetigger). Active Tigger name is a pun that draws on the similarity between the words 'Tagger' and 'Tigger.'
+[^1]: The current version is a refactor of [R Shiny ActiveTigger app (Julien Boelaert & Etienne Ollion)](https://gitlab.univ-lille.fr/julien.boelaert/activetigger). ActiveTigger name is a pun that draws on the similarity between the words 'Tagger' and 'Tigger.'

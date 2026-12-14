@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
@@ -53,11 +53,14 @@ def upload_chunk(
     upload_id: str,
     index: int = Query(ge=0),
     file: UploadFile = File(...),
+    encoding: Literal["binary", "base64"] = "binary",
 ) -> None:
     """
     Store one chunk of a staged upload (idempotent per index, retryable).
     """
-    get_upload_staging().write_chunk(current_user.username, upload_id, index, file.file)
+    get_upload_staging().write_chunk(
+        current_user.username, upload_id, index, file.file, base64_encoded=encoding == "base64"
+    )
 
 
 @router.post("/finish")

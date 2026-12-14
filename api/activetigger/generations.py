@@ -5,7 +5,7 @@ Generative pipelines manager
 import json
 import re
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, cast
 from uuid import uuid4
 
 import openai
@@ -23,7 +23,6 @@ from activetigger.datamodels import (
     GenCredentialsOut,
     GenCredentialsTestOut,
     GeneratedRow,
-    GenerationComputing,
     GenerationComputingOut,
     GenerationParams,
     GenerationsProjectStateModel,
@@ -36,11 +35,18 @@ from activetigger.datamodels import (
     RegexAssignParams,
     RegexSubParams,
     TableOutModel,
+    TaskComputing,
 )
 from activetigger.db.generations import GenerationsService
 from activetigger.db.manager import DatabaseManager
 from activetigger.db.models import GenPipelines
 from activetigger.functions import decrypt, remove_punctuation
+
+# the worker imports this module: no task import at runtime (cycle)
+if TYPE_CHECKING:
+    from task_manager.tasks.generate_call_task import GenerateCallTaskInputs
+
+    from activetigger.task_registry import TaskRegistry
 
 # subdirectory of the project directory where run outputs are stored
 GENERATIONS_DIR = "generations"
@@ -170,23 +176,29 @@ class Generations:
 
     project_slug: str
     path: Path | None
-    computing: list
+    task_registry: "TaskRegistry"
     generations_service: GenerationsService
 
     def __init__(
         self,
         project_slug: str,
         path: Path | None,
-        computing: list,
         db_manager: DatabaseManager,
+        task_registry: "TaskRegistry",
     ) -> None:
         self.project_slug = project_slug
         self.path = path.joinpath(GENERATIONS_DIR) if path is not None else None
         if self.path is not None:
             self.path.mkdir(exist_ok=True)
-        self.computing = computing
+        self.task_registry = task_registry
         self.generations_service = db_manager.generations_service
         self.recover_orphan_runs()
+
+    def _computing(self) -> "list[TaskComputing[GenerateCallTaskInputs]]":
+        return cast(
+            "list[TaskComputing[GenerateCallTaskInputs]]",
+            self.task_registry.project_computing_tasks(self.project_slug, kinds=["generation"]),
+        )
 
     def training(self) -> dict[str, GenerationComputingOut]:
         """
@@ -194,13 +206,12 @@ class Generations:
         """
         return {
             e.user: GenerationComputingOut(
-                run_id=e.run_id,
-                pipeline_id=e.pipeline_id,
-                pipeline_name=e.pipeline_name,
-                progress=e.get_progress() if e.get_progress is not None else 0,
+                run_id=e.inputs.run_id,
+                pipeline_id=e.inputs.pipeline_id,
+                pipeline_name=e.inputs.pipeline_name,
+                progress=self.task_registry.task_progress(e.id),
             )
-            for e in self.computing
-            if isinstance(e, GenerationComputing) and e.kind == "generation"
+            for e in self._computing()
         }
 
     def available(self) -> list[GenPipelineOut]:
@@ -473,6 +484,34 @@ class Generations:
     def finish_run(self, run_id: int, status: str, n_elements: int | None = None) -> None:
         self.generations_service.update_run_status(run_id, status, n_elements)
 
+    def close_unfinished_run(self, run_id: int, status: str | None = None) -> None:
+        """
+        Close a run whose task did not complete, keeping the rows already paid for
+        (the jsonl buffer is converted when the task could not write the parquet).
+        Without status: interrupted if rows were generated, else error.
+        """
+        run = self.generations_service.get_run(self.project_slug, run_id)
+        path = Path(run.path)
+        jsonl = path.with_suffix(".jsonl")
+        n_rows = None
+        try:
+            if path.exists():
+                n_rows = len(pd.read_parquet(path, columns=["element_id"]))
+            elif jsonl.exists():
+                with open(jsonl) as f:
+                    rows = [GeneratedRow(**json.loads(line)) for line in f if line.strip()]
+                if rows:
+                    DataFrame([r.model_dump() for r in rows]).to_parquet(path, index=False)
+                    n_rows = len(rows)
+        except Exception as e:
+            print(f"Failed to read the outputs of generation run {run_id}: {e}")
+        jsonl.unlink(missing_ok=True)
+        path.with_name(path.stem + "_input.parquet").unlink(missing_ok=True)
+        path.with_name(path.stem + "_key").unlink(missing_ok=True)
+        if status is None:
+            status = "interrupted" if n_rows else "error"
+        self.generations_service.update_run_status(run_id, status, n_rows or None)
+
     @staticmethod
     def _delete_run_files(path_output: Path) -> None:
         """
@@ -481,6 +520,7 @@ class Generations:
         path_output.unlink(missing_ok=True)
         path_output.with_suffix(".jsonl").unlink(missing_ok=True)
         path_output.with_name(path_output.stem + "_input.parquet").unlink(missing_ok=True)
+        path_output.with_name(path_output.stem + "_key").unlink(missing_ok=True)
 
     def delete_run(self, run_id: int) -> None:
         """
@@ -494,28 +534,13 @@ class Generations:
 
     def recover_orphan_runs(self) -> None:
         """
-        At project load nothing is computing, so runs still marked "running"
-        were interrupted by a server stop. Their recovery jsonl (written by
-        the task as it goes) is converted to the run parquet when present,
-        otherwise the run is marked as error.
+        At project load, runs marked "running" with no task left in the registry
+        were cut by a crash: close them with what was generated.
         """
+        computing = {e.inputs.run_id for e in self._computing()}
         for run in self.generations_service.get_runs(self.project_slug):
-            if run.status != "running":
-                continue
-            jsonl = Path(run.path).with_suffix(".jsonl")
-            rows = []
-            if jsonl.exists():
-                try:
-                    with open(jsonl) as f:
-                        rows = [GeneratedRow(**json.loads(line)) for line in f if line.strip()]
-                except Exception as e:
-                    print(f"Failed to read generation checkpoint {jsonl}: {e}")
-            if rows:
-                DataFrame([r.model_dump() for r in rows]).to_parquet(run.path, index=False)
-                jsonl.unlink(missing_ok=True)
-                self.generations_service.update_run_status(run.id, "interrupted", len(rows))
-            else:
-                self.generations_service.update_run_status(run.id, "error")
+            if run.status == "running" and run.id not in computing:
+                self.close_unfinished_run(run.id)
 
     @staticmethod
     def _client(endpoint: str, api_key: str) -> openai.OpenAI:
@@ -567,14 +592,14 @@ class Generations:
             # the SDK overloads reject a **dict of user-chosen parameters
             response = client.chat.completions.create(
                 model=model_slug, messages=messages, **options
-            )  # ty: ignore[no-matching-overload]
+            )
         except openai.BadRequestError as e:
             # newer OpenAI models refuse max_tokens in favor of max_completion_tokens
             if "max_tokens" in options and "max_completion_tokens" in str(e):
                 options["max_completion_tokens"] = options.pop("max_tokens")
                 response = client.chat.completions.create(
                     model=model_slug, messages=messages, **options
-                )  # ty: ignore[no-matching-overload]
+                )
             else:
                 raise
         content = response.choices[0].message.content

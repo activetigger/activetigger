@@ -1,3 +1,4 @@
+import base64
 import io
 import time
 from pathlib import Path
@@ -228,6 +229,76 @@ def test_annotations_import_from_staged_file(client: TestClient, superuser_heade
         delete_project(client, superuser_headers, project_slug)
 
 
+def _external_ids(client: TestClient, headers: dict[str, str], slug: str, dataset: str) -> dict:
+    """external id -> label of the first elements of a dataset"""
+    r = client.post(
+        f"/api/elements/table?project_slug={slug}",
+        headers=headers,
+        json={"scheme": "upload-scheme", "min": 0, "max": 100, "dataset": dataset},
+    )
+    assert r.status_code == 200, r.text
+    return {str(row["id_external"]): row["labels"] for row in r.json()["items"]}
+
+
+def _import_annotations(
+    client: TestClient, headers: dict[str, str], slug: str, csv_content: str, **options
+):
+    upload_id = upload_staged(client, headers, csv_content.encode(), "annotations.csv")
+    return client.post(
+        f"/api/annotation/file?project_slug={slug}",
+        headers=headers,
+        json={
+            "col_id": "id",
+            "col_label": "label",
+            "scheme": "upload-scheme",
+            "upload_id": upload_id,
+            **options,
+        },
+    )
+
+
+def test_annotations_import_all_datasets(client: TestClient, superuser_headers: dict[str, str]):
+    """
+    Annotations are imported for train, valid and test (matched on the
+    external id) when train_only is disabled
+    """
+    project = create_project(
+        client, superuser_headers, f"test-annot-sets-{int(time.time())}", n_test=20, n_valid=20
+    )
+    slug = project["project_slug"]
+    try:
+        create_scheme(client, superuser_headers, slug, "upload-scheme")
+        ids = {
+            d: list(_external_ids(client, superuser_headers, slug, d))[:2]
+            for d in ["train", "valid", "test"]
+        }
+
+        # train only (default): valid and test rows are counted as unmatched
+        rows = [(i, "cat-a") for d in ids for i in ids[d]]
+        csv_content = "id,label\n" + "".join(f"{i},{label}\n" for i, label in rows)
+        r = _import_annotations(client, superuser_headers, slug, csv_content)
+        assert r.status_code == 200, r.text
+        assert r.json() == {"train": 2, "valid": 0, "test": 0, "unmatched": 4}
+
+        # all the datasets, plus an unknown id
+        csv_content = csv_content.replace("cat-a", "cat-b") + "not-in-project,cat-b\n"
+        r = _import_annotations(client, superuser_headers, slug, csv_content, train_only=False)
+        assert r.status_code == 200, r.text
+        assert r.json() == {"train": 2, "valid": 2, "test": 2, "unmatched": 1}
+        for dataset in ["train", "valid", "test"]:
+            labels = _external_ids(client, superuser_headers, slug, dataset)
+            assert all(labels[i] == "cat-b" for i in ids[dataset])
+
+        # duplicated ids in the file: rejected
+        r = _import_annotations(
+            client, superuser_headers, slug, f"id,label\n{ids['test'][0]},x\n{ids['test'][0]},y\n"
+        )
+        assert r.status_code == 400, r.text
+        assert "duplicated" in r.text
+    finally:
+        delete_project(client, superuser_headers, slug)
+
+
 def test_project_creation_from_staged_file(client: TestClient, superuser_headers: dict[str, str]):
     """
     End-to-end issue #1103 flow: chunked upload -> /projects/new with
@@ -295,3 +366,28 @@ def test_project_creation_requires_upload_id(client: TestClient, superuser_heade
     r = client.post("/api/projects/new", json=data.model_dump(), headers=superuser_headers)
     assert r.status_code == 400
     assert "upload_id" in r.json()["detail"]
+
+
+def test_base64_chunks(client: TestClient, superuser_headers: dict[str, str]):
+    """
+    chunks sent with encoding=base64 are decoded before being stored
+    """
+    r = _start(client, superuser_headers, total_chunks=1)
+    upload_id = r.json()["upload_id"]
+    r = client.post(
+        f"/api/upload/chunk?upload_id={upload_id}&index=0&encoding=base64",
+        headers=superuser_headers,
+        files={"file": ("blob", base64.b64encode(CSV_CONTENT), "text/plain")},
+    )
+    assert r.status_code == 200, r.text
+    r = client.post(f"/api/upload/finish?upload_id={upload_id}", headers=superuser_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["size"] == len(CSV_CONTENT)
+
+    r = _start(client, superuser_headers, total_chunks=1)
+    r = client.post(
+        f"/api/upload/chunk?upload_id={r.json()['upload_id']}&index=0&encoding=base64",
+        headers=superuser_headers,
+        files={"file": ("blob", b"not base64 !!", "text/plain")},
+    )
+    assert r.status_code == 400

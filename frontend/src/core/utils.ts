@@ -8,13 +8,17 @@ import { DataType } from '../components/forms/ProjectCreationForm';
 
 /**
  * flattenCell
- * keeps scalar values (string, number, bigint, date...) as they are, and
- * serializes nested ones (lists, structs) to a JSON string so a column always
- * holds one value per row whatever the type of its content
+ * keeps scalar values (string, number, bigint...) as they are, and serializes
+ * dates and nested ones (lists, structs) to a string so a column always holds
+ * one renderable value per row whatever the type of its content
  */
 function flattenCell(value: unknown): unknown {
-  if (value === null || typeof value !== 'object' || value instanceof Date) {
+  if (value === null || typeof value !== 'object') {
     return value;
+  }
+  // a Date object can't be rendered by React (error #31)
+  if (value instanceof Date) {
+    return isNaN(value.getTime()) ? '' : value.toISOString();
   }
   try {
     return JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
@@ -557,9 +561,18 @@ export function isValidRegex(pattern: string) {
   }
 }
 
+// backend times are UTC, often without offset marker
+export const parseServerTime = (time: string): Date => {
+  const iso = time.trim().replace(' ', 'T').replace(/\.\d+/, '');
+  return new Date(/(Z|[+-]\d{2}(:?\d{2})?)$/.test(iso) ? iso : `${iso}Z`);
+};
+
+// 2025-12-11 10:50:57.786644 (UTC) -> 2025-12-11 11:50 (browser timezone)
 export const displayTime = (time: string) => {
-  // 2025-12-11 10:50:57.786644 -> 2025-12-11 10:50
-  return time.slice(0, time.indexOf(':') + 3);
+  const date = parseServerTime(time);
+  if (isNaN(date.getTime())) return time.slice(0, time.indexOf(':') + 3);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
 // Match feature names that act as text representations suitable
@@ -571,7 +584,7 @@ export const isEmbeddingLikeFeature = (name: string): boolean =>
 // prefer a sentence-embedding (BERT predictions bias quality estimates upward),
 // fall back to a BERT prediction, then to the last fasttext-like feature.
 export const pickDefaultQuickModelFeature = (features: string[]): string | undefined => {
-  const embedding = features.find((f) => /sentence-embeddings|embeddings/i.test(f));
+  const embedding = features.find((f) => /sentence-embeddings|embeddings|SBERT/i.test(f));
   if (embedding) return embedding;
   const bert = features.find((f) => /predict/i.test(f));
   if (bert) return bert;
@@ -591,3 +604,31 @@ export function truncateInMiddle(string: string, maxLength: number, separator: s
 
   return `${string.slice(0, frontChars)}${separator}${string.slice(string.length - backChars)}`;
 }
+
+/**
+ * Progress reported by a celery task: the backend sends either a bare number
+ * (legacy, features/prompts) or `{ progress, progress_label }`.
+ */
+export function readProgress(val: unknown): { value: number | null; label: string | null } {
+  if (val === null || val === undefined) return { value: null, label: null };
+  if (typeof val === 'object') {
+    const report = val as { progress?: unknown; progress_label?: unknown };
+    const n =
+      report.progress === null || report.progress === undefined ? NaN : Number(report.progress);
+    return {
+      value: Number.isFinite(n) ? n : null,
+      label: typeof report.progress_label === 'string' ? report.progress_label : null,
+    };
+  }
+  const n = Number(val);
+  return { value: Number.isFinite(n) ? n : null, label: null };
+}
+
+// score slots hidden in the model evaluation: only the validation set (Train (eval) if none) or the test set
+export const skipScores = (mode: 'validation' | 'test', hasValid: boolean): string[] => {
+  const train = ['internalvalid_scores', 'train_scores'];
+  if (mode === 'test') return [...train, 'outofsample_scores', 'valid_scores'];
+  return hasValid
+    ? [...train, 'outofsample_scores', 'test_scores']
+    : [...train, 'valid_scores', 'test_scores'];
+};

@@ -2,6 +2,7 @@ import io
 import json
 import os
 import string
+import tempfile
 import unicodedata
 from getpass import getpass
 from pathlib import Path
@@ -17,6 +18,7 @@ import spacy
 import torch
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
+from fastapi.responses import FileResponse
 from pandas import Series
 from sklearn.metrics import (
     accuracy_score,
@@ -27,12 +29,20 @@ from sklearn.metrics import (
 )
 from sklearn.preprocessing import OneHotEncoder
 from slugify import slugify as python_slugify
+from starlette.background import BackgroundTask
 from torch import Tensor
 from torch.nn import Sigmoid
 
 from activetigger.config import config
 from activetigger.datamodels import GpuInformationModel, MLStatisticsModel
 from activetigger.errors import InvalidInputError, NotFoundError
+
+
+def normalize_project_name(name: str) -> str:
+    """
+    Form under which two project names are considered the same
+    """
+    return " ".join(name.split()).casefold()
 
 
 def slugify(text: str, way: str = "file") -> str:
@@ -326,6 +336,17 @@ def regex_contains(
     """
     compiled = regex.compile(pattern, flags=0 if case else regex.IGNORECASE)
     return series.apply(lambda x: bool(compiled.search(str(x))) if pd.notna(x) else na)
+
+
+def id_contains(index: pd.Index, expr: str) -> pd.Series:
+    """
+    Match ids against a comma-separated list, * as wildcard (exact match otherwise)
+    """
+    patterns = [regex.escape(i.strip()).replace(r"\*", ".*") for i in expr.split(",") if i.strip()]
+    if not patterns:
+        raise InvalidInputError("No id given after ID=")
+    compiled = regex.compile("|".join(f"(?:{p})" for p in patterns))
+    return pd.Series([bool(compiled.fullmatch(str(i))) for i in index], index=index)
 
 
 def encrypt(text: str | None, secret_key: str | None) -> str:
@@ -689,6 +710,34 @@ def concat_text_columns(df: pd.DataFrame, cols_text: list[str]) -> pd.Series:
     return df[cols_text].apply(lambda x: "\n\n".join([str(i) for i in x if pd.notnull(i)]), axis=1)
 
 
+def filter_prediction_labels(df: pd.DataFrame, labels: list[str]) -> pd.DataFrame:
+    """
+    Keep rows whose predicted label is in `labels`
+    """
+    if "prediction" not in df.columns:
+        raise ValueError("No prediction column in this file")
+    wanted = set(labels)
+    mask = [pd.notna(p) and bool(wanted & set(str(p).split("|"))) for p in df["prediction"]]
+    return df[mask]
+
+
+def serve_temp_export(
+    df: pd.DataFrame, format: str, file_name: str, directory: Path
+) -> FileResponse:
+    """
+    Write df to a temporary file in `directory`
+    """
+    fd, tmp = tempfile.mkstemp(suffix=f".{format}", dir=directory)
+    os.close(fd)
+    if format == "parquet":
+        df.to_parquet(tmp, index=True)
+    elif format == "csv":
+        df.to_csv(tmp, index=False)
+    else:
+        df.to_excel(tmp, index=False)
+    return FileResponse(path=tmp, filename=file_name, background=BackgroundTask(os.remove, tmp))
+
+
 def get_model_metrics(path_model: Path) -> dict | None:
     """
     Get the scores of the model for a dataset
@@ -826,6 +875,17 @@ def dichotomize(
     df[label_col] = annotations
     new_scheme_labels = [label_for_dichotomization, f"not-{label_for_dichotomization}"]
     return df, new_scheme_labels
+
+
+def has_model_label(annotations: pd.Series, labels: list[str], multilabel: bool) -> pd.Series:
+    """
+    Rows whose gold label is known by the model (drops excluded / too rare labels).
+    """
+    if not multilabel:
+        return annotations.isin(labels)
+    return annotations.apply(
+        lambda a: isinstance(a, str) and any(part in labels for part in a.split("|"))
+    ).astype(bool)
 
 
 def annotations_to_matrix(annotations: pd.Series, labels: list[str]) -> np.ndarray:

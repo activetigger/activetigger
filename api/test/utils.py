@@ -60,7 +60,7 @@ def create_user(
     data = NewUserModel(
         username=username,
         password="l3tm31n!",
-        contact="activetigger@yopmail.com",
+        contact=f"{username}@yopmail.com",
         status="active",
     )
     client.post("/api/users/create", json=data.model_dump(), headers=superuser_header)
@@ -81,6 +81,8 @@ def create_project(
     superuser_header: dict[str, str],
     project_name: str,
     cols_context: list[str] = [],
+    n_test: int = 0,
+    n_valid: int = 0,
 ) -> dict[str, str]:
     """
     Helper function to create a project and return the headers for that project.
@@ -99,8 +101,8 @@ def create_project(
         cols_context=cols_context,
         cols_label=[],
         n_train=100,
-        n_test=0,
-        n_valid=0,
+        n_test=n_test,
+        n_valid=n_valid,
         language="en",
         clear_test=False,
         random_selection=True,

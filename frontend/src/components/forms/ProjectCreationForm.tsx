@@ -45,7 +45,7 @@ export const ProjectCreationForm: FC = () => {
   } = useAppContext();
 
   // form management
-  const maxSizeMB = 400;
+  const maxSizeMB = 600;
   const maxSize = maxSizeMB * 1024 * 1024; // 100 MB in bytes
 
   const maxTrainSet = 100000;
@@ -224,7 +224,10 @@ export const ProjectCreationForm: FC = () => {
       // test if the project name is available
       const available = await availableProjectName(formData.project_name);
       if (!available) {
-        notify({ type: 'error', message: 'Project name already taken. Enter a new one.' });
+        notify({
+          type: 'error',
+          message: 'You already have a project with this name. Enter a new one.',
+        });
         return;
       }
 
@@ -383,7 +386,7 @@ export const ProjectCreationForm: FC = () => {
           <label htmlFor="project_name">Project name</label>
           <input
             id="project_name"
-            placeholder="Name of the project (need to be unique in the system)"
+            placeholder="Name of the project (must differ from your other projects)"
             type="text"
             disabled={creatingProject}
             {...register('project_name')}
@@ -679,14 +682,16 @@ export const ProjectCreationForm: FC = () => {
                     for further explanations
                   </div>
                   <label htmlFor="col_split">
-                    Split by existing column{' '}
+                    Split dataset by existing column{' '}
                     <a className="col_split_info">
                       <HiOutlineQuestionMarkCircle />
                     </a>
                     <Tooltip anchorSelect=".col_split_info" place="top">
                       Use a column whose values are "train", "valid", or "test" to assign rows.
                       <br />
-                      Other values (including NA) are ignored. Disables the other split options.
+                      Rows with any other value, or an empty value, are left out of the three sets.
+                      <br />
+                      Disables the other split options.
                     </Tooltip>
                   </label>
                   <Controller
@@ -730,7 +735,7 @@ export const ProjectCreationForm: FC = () => {
                       {...register('force_label')}
                     />
                     <label htmlFor="force_label">
-                      Prioritize rows with a label{' '}
+                      Prioritize rows with a label in train set{' '}
                       <a className="force_labelinfo">
                         <HiOutlineQuestionMarkCircle />
                       </a>

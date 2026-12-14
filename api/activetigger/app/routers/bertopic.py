@@ -43,7 +43,8 @@ def compute_bertopic(
     if project.params.kind == "image":
         raise HTTPException(status_code=400, detail="BERTopic is not supported for image projects")
     try:
-        unique_id = project.bertopic.compute(
+        orchestrator = get_orchestrator()
+        task_id = project.bertopic.start_compute_task(
             path_data=project.params.dir,
             col_id=None,
             col_text="text",
@@ -51,16 +52,11 @@ def compute_bertopic(
             name=bertopic.name,
             user=current_user.username,
         )
-        get_orchestrator().log_action(
+
+        orchestrator.log_action(
             current_user.username, f"COMPUTE BERTopic MODEL: {bertopic.name}", project.name
         )
-        project.monitoring.register_process(
-            process_name=unique_id,
-            kind="fit_bertopic",
-            parameters={},
-            user_name=current_user.username,
-        )
-        return unique_id
+        return task_id
     except (HTTPException, APIError, OverflowError):
         raise
     except Exception as e:

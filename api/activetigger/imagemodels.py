@@ -2,34 +2,37 @@ import json
 import os
 import shutil
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional, Tuple, cast
+from typing import Any, Tuple, cast
 
 import pandas as pd
 from fastapi.responses import FileResponse
 from pandas import DataFrame
+from task_manager.tasks.predict_image_task import (
+    PredictImageTask,
+    PredictImageTaskInputs,
+)
+from task_manager.tasks.train_image_task import TrainImageTask, TrainImageTaskInputs
 
 import activetigger.functions as functions
 from activetigger.config import config
 from activetigger.datamodels import (
     ImageModelsProjectStateModel,
-    LMComputing,
     LMComputingOutModel,
-    LMParametersDbModel,
     LMParametersModel,
     LMStatusModel,
     ModelInformationsModel,
     ModelScoresModel,
     StaticFileModel,
+    TaskComputing,
 )
 from activetigger.db.languagemodels import ModelsService
 from activetigger.db.manager import DatabaseManager
-from activetigger.errors import AlreadyExistsError, InvalidInputError, NotFoundError
+from activetigger.errors import AlreadyExistsError, NotFoundError
 from activetigger.functions import get_model_metrics
-from activetigger.queue_manager import Queue
-from activetigger.tasks.predict_image import PredictImage
-from activetigger.tasks.train_image import TrainImage
+from activetigger.task_registry import TaskRegistry
 
 
 class ImageModels:
@@ -45,8 +48,7 @@ class ImageModels:
 
     project_slug: str
     path: Path
-    queue: Queue
-    computing: list
+    task_registry: TaskRegistry
     models_service: ModelsService
     db_manager: DatabaseManager
     base_models: list[dict[str, Any]]
@@ -57,8 +59,7 @@ class ImageModels:
         self,
         project_slug: str,
         path: Path,
-        queue: Queue,
-        computing: list,
+        task_registry: TaskRegistry,
         db_manager: DatabaseManager,
         list_models: str | None = None,
     ) -> None:
@@ -74,8 +75,7 @@ class ImageModels:
             adapt=False,
         )
         self.project_slug = project_slug
-        self.queue = queue
-        self.computing = computing
+        self.task_registry = task_registry
         self.models_service = db_manager.language_models_service
         self.path: Path = Path(path).joinpath("image").absolute()
         self.cache_predictions = {}
@@ -134,22 +134,21 @@ class ImageModels:
         """
         return {
             e.user: LMComputingOutModel(
-                name=e.model_name,
-                status=e.status,
-                progress=e.get_progress() if e.get_progress else None,
-                loss=self.get_loss(e.model_name),
-                epochs=e.params["epochs"] if e.params else None,
+                name=e.inputs.model_name,
+                status=e.inputs.status,
+                progress=self.task_registry.task_progress(e.id),
+                loss=self.get_loss(e.inputs.model_name),
+                epochs=e.inputs.params.epochs
+                if isinstance(e.inputs, TrainImageTaskInputs)
+                else None,
             )
-            for e in self.computing
-            if e.kind in ["image", "train_image", "predict_image"]
+            for e in cast(
+                list[TaskComputing[TrainImageTaskInputs | PredictImageTaskInputs]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["train_image", "predict_image"]
+                ),
+            )
         }
-
-    def current_user_processes(self, user: str) -> list[LMComputing]:
-        return [
-            e
-            for e in self.computing
-            if e.user == user and e.kind in ["image", "train_image", "predict_image"]
-        ]
 
     def estimate_memory_use(self, model: str, kind: str = "train", batchsize: int = 16) -> int:
         """
@@ -164,7 +163,7 @@ class ImageModels:
             return 4
         return 0
 
-    def start_training_process(
+    def start_training_task(
         self,
         name: str,
         project: str,
@@ -186,12 +185,12 @@ class ImageModels:
         fp16: bool = True,
     ) -> str:
         """
-        Launch a training process
+        create a training task
         """
         if len(df.dropna()) < num_min_annotations:
             raise Exception(f"Less than {num_min_annotations} elements annotated")
 
-        current_date = datetime.now(timezone.utc)
+        datetime.now(timezone.utc)
         model_name = name
 
         if self.models_service.model_exists(project, model_name):
@@ -213,50 +212,36 @@ class ImageModels:
         if training_kind not in ["multilabel", "multiclass"]:
             raise Exception("training_kind must be multilabel or multiclass")
 
-        unique_id = self.queue.add_task(
-            "training",
-            project,
-            TrainImage(
-                path=self.path,
-                project_slug=project,
-                model_name=model_name,
-                df=df.copy(deep=True),
-                training_kind=training_kind,
-                scheme_labels=scheme_labels,
-                col_label=col_label,
-                col_text=col_text,
-                base_model=base_model,
-                params=params,
-                test_size=test_size,
-                loss=loss,
-                class_balance=class_balance,
-                class_min_freq=class_min_freq,
-                fp16=fp16,
-            ),
-            queue="gpu",
+        # write df on disk on a temporary file read by the worker
+        path_df = self.path.joinpath("train_image_" + uuid.uuid4().hex + ".parquet")
+        df.to_parquet(path_df)
+
+        # queue celery task
+        inputs = TrainImageTaskInputs(
+            user=user,
+            path=self.path,
+            path_df=path_df,
+            project_slug=project,
+            model_name=model_name,
+            training_kind=training_kind,
+            scheme=scheme,
+            scheme_labels=scheme_labels,
+            col_label=col_label,
+            col_text=col_text,
+            base_model=base_model,
+            params=params,
+            test_size=test_size,
+            loss=loss,
+            class_balance=class_balance,
+            class_min_freq=class_min_freq,
+            fp16=fp16,
+            exclude_labels=exclude_labels or [],
         )
         del df
 
-        params_db = LMParametersDbModel(**params.model_dump(), exclude_labels=exclude_labels or [])
+        return self.task_registry.start_task(TrainImageTask.name, inputs)
 
-        self.computing.append(
-            LMComputing(
-                user=user,
-                model_name=model_name,
-                unique_id=unique_id,
-                time=current_date,
-                kind="train_image",
-                training_kind=training_kind,
-                status="training",
-                scheme=scheme,
-                dataset=None,
-                params=params_db.model_dump(),
-                get_progress=self.get_progress(model_name, status="training"),
-            )
-        )
-        return unique_id
-
-    def start_predicting_process(
+    def start_predicting_task(
         self,
         project_slug: str,
         name: str,
@@ -267,15 +252,14 @@ class ImageModels:
         scheme_labels: list[str],
         col_label: str | None = None,
         batch_size: int = 32,
-        status: str = "predicting",
         statistics: list | None = None,
         path_data: Path | None = None,
         path_train: Path | None = None,
         path_valid: Path | None = None,
         path_test: Path | None = None,
-    ) -> None:
+    ) -> str:
         """
-        Initiate a prediction process with a model
+        create a prediction task with a model
         """
 
         if not (self.path.joinpath(name)).exists():
@@ -286,43 +270,38 @@ class ImageModels:
 
         file_name = f"predict_{dataset}.parquet"
 
-        unique_id = self.queue.add_task(
-            "prediction",
-            project_slug,
-            PredictImage(
-                path=self.path.joinpath(name),
-                dataset=dataset,
-                df=df,
-                training_kind=training_kind,
-                scheme_labels=scheme_labels,
-                col_text="text",
-                col_label=col_label,
-                col_id_external="id_external",
-                col_datasets="dataset",
-                basemodel=self.get_base_model(name),
-                file_name=file_name,
-                batch=batch_size,
-                statistics=statistics,
-                path_data=path_data,
-                path_train=path_train,
-                path_valid=path_valid,
-                path_test=path_test,
-            ),
-            queue="gpu",
+        # write df on disk on a temporary file read by the worker
+        path_df = None
+        if df is not None:
+            path_df = self.path.joinpath(name, "predict_image_" + uuid.uuid4().hex + ".parquet")
+            df.to_parquet(path_df)
+
+        # queue celery task
+        inputs = PredictImageTaskInputs(
+            user=user,
+            path=self.path.joinpath(name),
+            path_df=path_df,
+            project_slug=project_slug,
+            model_name=name,
+            dataset=dataset,
+            training_kind=training_kind,
+            scheme_labels=scheme_labels,
+            col_text="text",
+            col_label=col_label,
+            col_id_external="id_external",
+            col_datasets="dataset",
+            basemodel=self.get_base_model(name),
+            file_name=file_name,
+            batch=batch_size,
+            statistics=statistics,
+            path_data=path_data,
+            path_train=path_train,
+            path_valid=path_valid,
+            path_test=path_test,
         )
-        self.computing.append(
-            LMComputing(
-                user=user,
-                model_name=name,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="predict_image",
-                training_kind=training_kind,
-                dataset=dataset,
-                status=status,
-                get_progress=self.get_progress(name, status=status),
-            )
-        )
+
+        del df
+        return self.task_registry.start_task(PredictImageTask.name, inputs)
 
     def delete(self, name: str) -> None:
         """
@@ -358,39 +337,43 @@ class ImageModels:
         model_path = Path(model.path)
         new_path = model_path.parent / model_path.name.replace(former_name, new_name)
         os.rename(model_path, new_path)
+        # exported archive follows the model name
+        static = Path(config.data_path) / "projects" / "static" / self.project_slug
+        if (static / f"{former_name}.tar.gz").exists():
+            os.rename(static / f"{former_name}.tar.gz", static / f"{new_name}.tar.gz")
 
-    def add(self, element: LMComputing) -> None:
+    def add_prediction(self, task_computing: TaskComputing[PredictImageTaskInputs]) -> None:
+        if task_computing.inputs.dataset == "annotable":
+            self.models_service.set_model_params(
+                self.project_slug, task_computing.inputs.model_name, "predicted", True
+            )
+        if task_computing.inputs.dataset == "all":
+            self.models_service.set_model_params(
+                self.project_slug, task_computing.inputs.model_name, "predicted_all", True
+            )
+        print("Image prediction finished")
+
+    def add_training(self, task_computing: TaskComputing[TrainImageTaskInputs]) -> None:
         """
         Persist completed image-classification model events.
         """
-        if element.status == "training":
-            self.models_service.add_model(
-                kind="image",
-                name=element.model_name,
-                user=element.user,
-                project=self.project_slug,
-                scheme=element.scheme or "default",
-                params=element.params or {},
-                path=str(self.path.joinpath(element.model_name)),
-                status="trained",
-            )
-            self.models_service.set_model_params(
-                self.project_slug,
-                element.model_name,
-                "compressed",
-                True,
-            )
-            print("Image model trained")
-        if element.status == "predicting":
-            if element.dataset == "annotable":
-                self.models_service.set_model_params(
-                    self.project_slug, element.model_name, "predicted", True
-                )
-            if element.dataset == "all":
-                self.models_service.set_model_params(
-                    self.project_slug, element.model_name, "predicted_all", True
-                )
-            print("Image prediction finished")
+        self.models_service.add_model(
+            kind="image",
+            name=task_computing.inputs.model_name,
+            user=task_computing.user,
+            project=self.project_slug,
+            scheme=task_computing.inputs.scheme or "default",
+            params=task_computing.inputs.params.model_dump(),
+            path=str(self.path.joinpath(task_computing.inputs.model_name)),
+            status="trained",
+        )
+        self.models_service.set_model_params(
+            self.project_slug,
+            task_computing.inputs.model_name,
+            "compressed",
+            True,
+        )
+        print("Image model trained")
 
     def export_prediction(
         self,
@@ -398,9 +381,10 @@ class ImageModels:
         file_name: str = "predict.parquet",
         format: str = "parquet",
         col_id: str | None = None,
+        labels: list[str] | None = None,
     ) -> FileResponse:
         """
-        Export prediction
+        Export prediction, optionally restricted to rows predicted with one of `labels`
         """
         path = self.path.joinpath(name).joinpath(file_name)
         if not path.exists():
@@ -409,25 +393,21 @@ class ImageModels:
             )
         if format not in ("parquet", "csv", "xlsx"):
             raise Exception("Format not supported")
-        if format == "parquet":
-            return FileResponse(path=path, filename=file_name)
 
-        ext = "csv" if format == "csv" else "xlsx"
-        out_name = f"{file_name}.{ext}"
-        out_path = self.path.joinpath(name).joinpath(out_name)
-        if not out_path.exists() or out_path.stat().st_mtime < path.stat().st_mtime:
-            df = pd.read_parquet(path)
-            target_col = None
-            if col_id is not None:
-                target_col = col_id.removeprefix("dataset_")
-            if target_col is not None and "id_external" in df.columns:
-                df.rename(columns={"id_external": target_col}, inplace=True)
-                df = df[[target_col] + [c for c in df.columns if c != target_col]]
-            if format == "csv":
-                df.to_csv(out_path, index=False)
-            else:
-                df.to_excel(out_path, index=False)
-        return FileResponse(path=out_path, filename=out_name)
+        df = pd.read_parquet(path)
+        # the text column holds the server path of the image: export the file name only
+        if "text" in df.columns:
+            df["text"] = df["text"].map(lambda p: Path(str(p)).name)
+            df.rename(columns={"text": "image"}, inplace=True)
+        if col_id is not None and "id_external" in df.columns:
+            target_col = col_id.removeprefix("dataset_")
+            df.rename(columns={"id_external": target_col}, inplace=True)
+            df = df[[target_col] + [c for c in df.columns if c != target_col]]
+        if labels:
+            df = functions.filter_prediction_labels(df, labels)
+        return functions.serve_temp_export(
+            df, format, f"{Path(file_name).stem}.{format}", self.path.joinpath(name)
+        )
 
     def export_image(self, name: str) -> StaticFileModel:
         """
@@ -445,24 +425,6 @@ class ImageModels:
         with open(self.path.joinpath(model_name).joinpath("config.json"), "r") as f:
             r = json.load(f)
         return list(r["id2label"].values())
-
-    def get_progress(self, model_name, status: str) -> Callable[[], Optional[float]]:
-        if status == "training":
-            path_model = self.path.joinpath(model_name).joinpath("progress_train")
-        elif status == "predicting":
-            path_model = self.path.joinpath(model_name).joinpath("progress_predict")
-        else:
-            raise InvalidInputError("Status not recognized")
-
-        def progress():
-            if path_model.exists():
-                r = path_model.read_text()
-                if r.strip() == "":
-                    r = 0
-                return float(r)
-            return None
-
-        return progress
 
     def get_loss(self, model_name) -> dict | None:
         now = time.time()

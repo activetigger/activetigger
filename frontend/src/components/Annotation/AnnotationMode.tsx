@@ -3,7 +3,7 @@ import { ChangeEvent, Dispatch, FC, SetStateAction, useEffect, useMemo, useState
 import { FaMapMarkedAlt } from 'react-icons/fa';
 import { GiTigerHead } from 'react-icons/gi';
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi';
-import { LuMaximize, LuMessageSquare, LuRefreshCw } from 'react-icons/lu';
+import { LuMaximize, LuMessageSquare, LuRefreshCw, LuX } from 'react-icons/lu';
 import { MdDisplaySettings } from 'react-icons/md';
 import Select from 'react-select';
 import { Tooltip } from 'react-tooltip';
@@ -76,6 +76,9 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
       selectionConfig: { ...prev.selectionConfig, filter: filterDebounced },
     }));
   }, [filterDebounced, setAppContext]);
+  const [filterInput, setFilterInput] = useState(selectionConfig.filter ?? '');
+  const filterInvalid =
+    !!filterDebounced && !filterDebounced.startsWith('ID=') && !isValidRegex(filterDebounced);
 
   const statisticsDataset = useMemo(() => {
     if (phase === 'train') return `${statistics?.train_annotated_n}/${statistics?.train_set_n}`;
@@ -150,7 +153,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
       developmentMode,
     ]);
 
-  // reset selection mode to "fixed" when the active model is deactivated
+  // reset selection mode to "random" when the active model is deactivated
   // and the current mode requires a model (e.g. maxprob, active).
   // "prompt" is model-independent, so it survives deactivation.
   useEffect(() => {
@@ -161,7 +164,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
           ...prev,
           selectionConfig: {
             ...prev.selectionConfig,
-            mode: 'fixed',
+            mode: 'random',
             label_prob: undefined,
           },
         }));
@@ -170,7 +173,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
   }, [activeModel, selectionConfig.mode, project?.next.methods_min, setAppContext]);
 
   // If the user turns experimental mode off while "prompt" is the active
-  // selection mode, fall back to "fixed" — otherwise the dropdown shows an
+  // selection mode, fall back to "random" — otherwise the dropdown shows an
   // orphaned value that is no longer in its options list.
   useEffect(() => {
     if (!developmentMode && selectionConfig.mode === 'prompt') {
@@ -178,7 +181,7 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
         ...prev,
         selectionConfig: {
           ...prev.selectionConfig,
-          mode: 'fixed',
+          mode: 'random',
           prompt_id: undefined,
           similarity_range: undefined,
           label_prob: undefined,
@@ -186,6 +189,23 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
       }));
     }
   }, [developmentMode, selectionConfig.mode, setAppContext]);
+
+  // in prompt mode, default to the first available prompt (also when the selected one was deleted)
+  const promptIds = (
+    (project as unknown as { prompts?: PromptsProjectStateModel | null } | undefined)?.prompts
+      ?.available ?? []
+  )
+    .map((p) => p.prompt_id)
+    .join('|');
+  useEffect(() => {
+    if (selectionConfig.mode !== 'prompt' || promptIds === '') return;
+    const ids = promptIds.split('|');
+    if (selectionConfig.prompt_id && ids.includes(selectionConfig.prompt_id)) return;
+    setAppContext((prev) => ({
+      ...prev,
+      selectionConfig: { ...prev.selectionConfig, prompt_id: ids[0] },
+    }));
+  }, [selectionConfig.mode, selectionConfig.prompt_id, promptIds, setAppContext]);
 
   // "wrong predictions" sample requires an active model on the train phase;
   // reset it to "all" when those conditions no longer hold.
@@ -320,7 +340,6 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
                         }))
                       }
                     >
-                      <option value="">— select a prompt —</option>
                       {available.map((p) => (
                         <option key={p.prompt_id} value={p.prompt_id}>
                           {p.text.length > 40 ? p.text.slice(0, 40) + '…' : p.text}
@@ -375,22 +394,38 @@ export const AnnotationModeForm: FC<AnnotationModeFormProps> = ({
               Filter by content
               <HiOutlineQuestionMarkCircle id="regex-tooltip" />
             </label>
-            <input
-              className={classNames(
-                'searchhelp',
-                filterDebounced && !isValidRegex(filterDebounced) ? 'is-invalid' : '',
+            <div className="at-clearable-input">
+              <input
+                className={classNames('searchhelp', filterInvalid ? 'is-invalid' : '')}
+                type="text"
+                id="select_regex"
+                placeholder="Enter a regex"
+                value={filterInput}
+                onChange={(e) => {
+                  setFilterInput(e.target.value);
+                  setFilter(e.target.value);
+                }}
+              />
+              {filterInput && (
+                <button
+                  type="button"
+                  className="at-clearable-input-clear"
+                  title="Clear filter"
+                  aria-label="Clear filter"
+                  onClick={() => {
+                    setFilterInput('');
+                    setFilter('');
+                    setFilter.flush();
+                  }}
+                >
+                  <LuX />
+                </button>
               )}
-              type="text"
-              id="select_regex"
-              placeholder="Enter a regex"
-              defaultValue={selectionConfig.filter}
-              onChange={(e) => {
-                setFilter(e.target.value);
-              }}
-            />
-            <div className="invalid-feedback">Regex not valid</div>
+            </div>
+            {filterInvalid && <div className="invalid-feedback d-block">Regex not valid</div>}
             <Tooltip anchorSelect="#regex-tooltip">
-              Use CONTEXT= or QUERY= for specific requests
+              e.g. regex use (?i) for case-insensitive. Use CONTEXT= or QUERY= for specific
+              requests, ID= to search by id (e.g. ID=abc, ID=abc*, ID=a1,b2)
             </Tooltip>
           </div>
         )}

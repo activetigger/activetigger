@@ -6,8 +6,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { useCreateValidSetImage, useDropEvalSet, useStopProcesses } from '../../core/api';
 import { useNotifications } from '../../core/notifications';
-import { loadFile } from '../../core/utils';
 import { useAppContext } from '../../core/useAppContext';
+import { loadFile } from '../../core/utils';
 
 import { UploadProgressBar } from '../UploadProgressBar';
 
@@ -57,6 +57,11 @@ export const EvalSetsManagementImage: FC<EvalSetsManagementImageModel> = ({
 
   const [alertDrop, setAlertDrop] = useState<boolean>(false);
   const [labelsPreview, setLabelsPreview] = useState<LabelsPreview | null>(null);
+  // columns named after a scheme, imported as annotations of that scheme
+  const [colsLabel, setColsLabel] = useState<string[]>([]);
+  const schemeColumns = (labelsPreview?.headers || []).filter(
+    (h) => h in (currentProject?.schemes.available || {}),
+  );
 
   const labelFiles = useWatch({ control, name: 'labelFiles' });
   const add_eval_storageKey = `add-evalset-${dataset}-${projectSlug}`;
@@ -122,7 +127,7 @@ export const EvalSetsManagementImage: FC<EvalSetsManagementImageModel> = ({
   useEffect(() => {
     if (!uploading) return;
     const stop = () => {
-      stopProcesses(`add_evalset_${dataset}`);
+      stopProcesses('add_evalset');
       isUploading(false);
       setTimeout(() => navigate(0), 750);
     };
@@ -157,6 +162,7 @@ export const EvalSetsManagementImage: FC<EvalSetsManagementImageModel> = ({
     } else {
       setLabelsPreview(null);
     }
+    setColsLabel([]);
   }, [labelFiles, notify]);
 
   const labelColumnOptions = labelsPreview?.headers.map((h) => (
@@ -191,6 +197,7 @@ export const EvalSetsManagementImage: FC<EvalSetsManagementImageModel> = ({
         scheme: currentScheme || null,
         col_id: formData.col_id || null,
         col_label: formData.col_label || null,
+        cols_label: labelsFile ? colsLabel : [],
         n_eval: formData.n_eval ? Number(formData.n_eval) : null,
       });
       if (!ok) isUploading(false);
@@ -259,6 +266,30 @@ export const EvalSetsManagementImage: FC<EvalSetsManagementImageModel> = ({
                   <option value="">No label</option>
                   {labelColumnOptions}
                 </select>
+                {schemeColumns.length > 0 && (
+                  <>
+                    <label className="mt-2">
+                      Columns named after a scheme (optional, imported as annotations of that
+                      scheme; labels must already exist)
+                    </label>
+                    {schemeColumns.map((h) => (
+                      <label key={h} className="d-block">
+                        <input
+                          type="checkbox"
+                          checked={colsLabel.includes(h)}
+                          onChange={(e) =>
+                            setColsLabel(
+                              e.target.checked
+                                ? [...colsLabel, h]
+                                : colsLabel.filter((c) => c !== h),
+                            )
+                          }
+                        />{' '}
+                        {h}
+                      </label>
+                    ))}
+                  </>
+                )}
               </div>
             )}
 

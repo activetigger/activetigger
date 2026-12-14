@@ -42,10 +42,20 @@ export const ProjectParameters: FC<ProjectParametersModel> = ({ project, project
             'Project Slug': project.params.project_slug,
             Filename: project.params.filename,
             'Total Rows': project.params.n_total,
-            Language: project.params.language,
-            'Text Column': project.params.cols_text,
-            'Column ID': project.params.col_id,
+            ...(project.params.kind === 'image'
+              ? {}
+              : {
+                  Language: project.params.language,
+                  'Text Column': project.params.cols_text,
+                  'Column ID': project.params.col_id,
+                }),
             'Colums context': project.params.cols_context,
+            ...(project.params.n_images_without_metadata != null
+              ? {
+                  'Images without metadata': project.params.n_images_without_metadata,
+                  'Metadata rows without image': project.params.n_metadata_rows_without_image,
+                }
+              : {}),
             'Rows in train set': project.params.n_train,
             'Rows in test set': project.params.test ? project.params.n_test : 'Empty',
             'Rows in valid set': project.params.valid ? project.params.n_valid : 'Empty',

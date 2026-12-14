@@ -16,7 +16,10 @@ import { ValidateButtons } from './ValidateButton';
  * Progress is polled through project.quickmodel.training. Exports live
  * on the Export page — see ProjectExportPage.
  */
-export const QuickModelPredict: FC<{ currentModel: string | null }> = ({ currentModel }) => {
+export const QuickModelPredict: FC<{ currentModel: string | null; allowExternal?: boolean }> = ({
+  currentModel,
+  allowExternal = true,
+}) => {
   const { projectName: projectSlug } = useParams();
   const {
     appContext: { currentScheme, currentProject: project, isComputing },
@@ -48,13 +51,15 @@ export const QuickModelPredict: FC<{ currentModel: string | null }> = ({ current
           batchInput={false}
           existingPrediction={predictedAll}
         />
-        <button
-          className="btn-primary-action"
-          onClick={() => setDisplayExternalForm((v) => !v)}
-          disabled={isComputing}
-        >
-          Prediction on an external dataset
-        </button>
+        {allowExternal && (
+          <button
+            className="btn-primary-action"
+            onClick={() => setDisplayExternalForm((v) => !v)}
+            disabled={isComputing}
+          >
+            Prediction on an external dataset
+          </button>
+        )}
       </div>
       {(predictedAll || predictedExternal) && (
         <div className="alert alert-info mt-3 py-2 small mb-0" role="alert">

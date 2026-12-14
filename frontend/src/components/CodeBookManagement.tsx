@@ -1,14 +1,15 @@
 import MDEditor from '@uiw/react-md-editor';
-import { Dispatch, FC, SetStateAction, useEffect } from 'react';
+import { FC } from 'react';
 import rehypeSanitize from 'rehype-sanitize';
 
 interface CodebookManagementProps {
-  codebook: string | null;
-  time: string | null;
-  modifiedCodebook: string | undefined;
-  setModifiedCodebook: Dispatch<SetStateAction<string | undefined>>;
-  saveCodebook: () => Promise<void>;
-  callbackOnClose?: (arg: boolean) => void;
+  content: string;
+  setContent: (content: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+  confirmDiscard: boolean;
+  onDiscard: () => void;
+  onKeepEditing: () => void;
 }
 
 /**
@@ -16,39 +17,48 @@ interface CodebookManagementProps {
  */
 
 export const CodebookManagement: FC<CodebookManagementProps> = ({
-  codebook,
-  time,
-  modifiedCodebook,
-  setModifiedCodebook,
-  saveCodebook,
-  callbackOnClose,
+  content,
+  setContent,
+  onSave,
+  onCancel,
+  confirmDiscard,
+  onDiscard,
+  onKeepEditing,
 }) => {
-  // update the text zone once (if undefined)
-  useEffect(() => {
-    if (codebook && modifiedCodebook === undefined) {
-      setModifiedCodebook(codebook);
-    }
-  }, [codebook, modifiedCodebook, time, setModifiedCodebook]);
-
-  const handleClose = () => {
-    saveCodebook();
-    if (callbackOnClose) {
-      callbackOnClose(false);
-    }
-  };
-
   return (
     <div>
       <MDEditor
-        value={modifiedCodebook || ''}
-        onChange={setModifiedCodebook}
+        value={content}
+        onChange={(value) => setContent(value ?? '')}
         previewOptions={{
           rehypePlugins: [[rehypeSanitize]],
         }}
       />
-      <button className="btn-submit" onClick={handleClose}>
-        Save
-      </button>
+      {confirmDiscard ? (
+        <div
+          className="alert alert-warning d-flex justify-content-between align-items-center gap-2 mt-2 mb-0"
+          role="alert"
+        >
+          <span>Are you sure you want to discard your changes?</span>
+          <div className="d-flex gap-2 flex-shrink-0">
+            <button className="btn btn-outline-secondary" onClick={onKeepEditing}>
+              Keep editing
+            </button>
+            <button className="btn btn-danger" onClick={onDiscard}>
+              Discard changes
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="d-flex justify-content-end gap-2 mt-2">
+          <button className="btn btn-outline-secondary" onClick={onCancel}>
+            Cancel
+          </button>
+          <button className="btn btn-primary-action" onClick={onSave}>
+            Save
+          </button>
+        </div>
+      )}
     </div>
   );
 };

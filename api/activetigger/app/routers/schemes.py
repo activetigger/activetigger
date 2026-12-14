@@ -14,7 +14,7 @@ from activetigger.datamodels import (
     SchemeModel,
     UserInDBModel,
 )
-from activetigger.errors import APIError
+from activetigger.errors import APIError, InvalidInputError
 from activetigger.orchestrator import get_orchestrator
 from activetigger.project import Project
 
@@ -35,10 +35,13 @@ def rename_label(
     test_rights(ProjectAction.UPDATE, current_user.username, project.project_slug)
 
     try:
-        project.schemes.rename_label(former_label, new_label, scheme, current_user.username)
+        n_annotations = project.schemes.rename_label(
+            former_label, new_label, scheme, current_user.username
+        )
         get_orchestrator().log_action(
             current_user.username,
-            f"RENAME LABEL: scheme:{scheme} before:{former_label} after:{new_label}",
+            f"RENAME LABEL: scheme:{scheme} before:{former_label} after:{new_label} "
+            f"annotations:{n_annotations}",
             project.name,
         )
         return None
@@ -219,6 +222,8 @@ def post_schemes(
     if action == "add":
         test_rights(ProjectAction.ADD, current_user.username, project.name)
         try:
+            if scheme.kind == "span" and project.params.kind == "image":
+                raise InvalidInputError("Span schemes are not available for image projects")
             project.schemes.add_scheme(
                 scheme.name, scheme.labels, scheme.kind, current_user.username
             )

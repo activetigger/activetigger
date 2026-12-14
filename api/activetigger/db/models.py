@@ -12,6 +12,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    or_,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON
@@ -134,6 +135,10 @@ class Annotations(Base):
     annotation: Mapped[str | None]
     comment: Mapped[str | None] = mapped_column(Text)
     selection: Mapped[str | None] = mapped_column(Text)
+
+
+# a label rename is not an annotation activity
+NOT_RENAME = or_(Annotations.selection.is_(None), Annotations.selection != "rename")
 
 
 class Auths(Base):

@@ -4,7 +4,7 @@ from sqlalchemy import ColumnElement, distinct, func
 from sqlalchemy.orm import Session as SessionType
 from sqlalchemy.orm import sessionmaker
 
-from activetigger.db.models import Annotations, Logs, Monitoring
+from activetigger.db.models import NOT_RENAME, Annotations, Logs, Monitoring
 
 
 class MonitoringService:
@@ -136,7 +136,7 @@ class MonitoringService:
                 hour_log = func.strftime("%Y-%m-%d %H", Logs.time)
 
             annotations_query = session.query(hour_ann.label("h"), func.count().label("c")).filter(
-                Annotations.time >= cutoff
+                Annotations.time >= cutoff, NOT_RENAME
             )
             if user_name is not None:
                 annotations_query = annotations_query.filter(Annotations.user_name == user_name)

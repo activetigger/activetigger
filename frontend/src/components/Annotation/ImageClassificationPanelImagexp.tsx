@@ -60,7 +60,7 @@ export const ImageClassificationPanelImagexp: FC<ImageClassificationPanelImagexp
   }, []);
 
   return (
-    <div>
+    <div style={{ justifySelf: 'stretch', minWidth: 0 }}>
       {element?.selection === 'prompt' && element.similarity != null && (
         <small
           className="text-muted d-block mb-1"
@@ -71,10 +71,11 @@ export const ImageClassificationPanelImagexp: FC<ImageClassificationPanelImagexp
         </small>
       )}
       <div
-        className="annotation-frame"
+        className="annotation-frame image-frame"
         style={
           {
             '--height': `${displayConfig.textFrameHeight}vh`,
+            marginInline: 'auto',
           } as CSSProperties
         }
         ref={frameRef as unknown as LegacyRef<HTMLDivElement>}
@@ -114,6 +115,19 @@ export const ImageClassificationPanelImagexp: FC<ImageClassificationPanelImagexp
           <p className="text-muted">No image</p>
         )}
       </div>
+      {displayConfig.displayContext && Object.keys(element?.context || {}).length > 0 && (
+        <details open>
+          <summary>Context</summary>
+          <dl>
+            {Object.entries(element?.context || {}).map(([k, v]) => (
+              <div className="dl-item" key={k}>
+                <dt>{k}</dt>
+                <dd>{v as string}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </div>
   );
 };

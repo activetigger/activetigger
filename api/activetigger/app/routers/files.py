@@ -1,4 +1,3 @@
-import os
 import shutil
 from pathlib import Path
 from typing import Annotated
@@ -43,11 +42,8 @@ def copy_existing_data(
 
     orchestrator = get_orchestrator()
 
-    # check if the project does not already exist
-    if orchestrator.exists(project_name):
-        raise HTTPException(
-            status_code=409, detail="Project already exists, please choose another name"
-        )
+    # the name must be free for this user before touching the filesystem
+    orchestrator.check_project_name(project_name, current_user.username)
 
     # Validate the source. `source_project` is user-supplied and used in a path,
     # so reduce it to a basename and require it to refer to a real, authorized
@@ -68,25 +64,16 @@ def copy_existing_data(
         test_rights(ProjectAction.GET, current_user.username, source_name)
         source_path = Path(orchestrator.path) / source_name / config.data_all
 
-    # try to copy the project
+    # folder of the project to be created, held for as long as the copy takes
+    project_path = orchestrator.claim_project_dir(
+        project_name, current_user.username, ttl=float("inf")
+    )
     try:
-        # create a folder for the project to be created
-        project_slug = orchestrator.check_project_name(project_name)
-        project_path = Path(f"{orchestrator.path}/{project_slug}")
-        os.makedirs(project_path)
-
         # copy the full dataset
-        shutil.copyfile(
-            source_path,
-            project_path.joinpath(config.data_all),
-        )
-
-    except HTTPException:
-        if project_path.exists():  # ty: ignore[possibly-unresolved-reference]
-            shutil.rmtree(project_path)  # ty: ignore[possibly-unresolved-reference]
-        raise
+        shutil.copyfile(source_path, project_path.joinpath(config.data_all))
     except Exception as e:
-        # if failed, remove the project folder
-        if project_path.exists():  # ty: ignore[possibly-unresolved-reference]
-            shutil.rmtree(project_path)  # ty: ignore[possibly-unresolved-reference]
-        raise HTTPException(status_code=500, detail=str(e))
+        shutil.rmtree(project_path, ignore_errors=True)
+        orchestrator.release_project_name(project_path.name)
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    # the slug stays reserved for /projects/new
+    orchestrator.expire_project_name(project_path.name)

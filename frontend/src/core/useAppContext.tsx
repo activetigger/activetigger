@@ -23,7 +23,6 @@ export const DEFAULT_CONTEXT: AppContextValue = {
     forceCompleteLabel: false,
     displayFormat: 'cards',
     displayMeanAnnotationTime: false,
-    spanAnnotationMode: 'locked',
     imageGridMode: false,
     imageGridSize: 3,
   },

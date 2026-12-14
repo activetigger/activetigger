@@ -10,6 +10,8 @@ import docx
 import pandas as pd
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
+from task_manager.active_tigger_task import QueueName
+from task_manager.tasks.prepare_dataset_task import PrepareDatasetTask, PrepareDatasetTaskInputs
 
 from activetigger.config import config
 from activetigger.datamodels import (
@@ -17,10 +19,10 @@ from activetigger.datamodels import (
     PrepareSplitModel,
     PrepareStatusModel,
     PrepareTaskModel,
+    TaskEndedEvent,
 )
 from activetigger.functions import safe_upload_path, slugify
-from activetigger.queue_manager import Queue
-from activetigger.tasks.prepare_dataset import PrepareDataset
+from activetigger.task_registry import TaskRegistry
 
 
 class Toolbox:
@@ -34,11 +36,28 @@ class Toolbox:
     MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
     SESSION_MAX_AGE_SECONDS = 24 * 3600
     PREVIEW_ROWS = 5
+    # file in the session directory holding the id of its split task
+    TASK_FILE = "task"
+    # file holding why the split task of that id ended without a result
+    ERROR_PREFIX = "error_"
 
-    queue: Queue
+    task_registry: TaskRegistry
 
-    def __init__(self, queue: Queue) -> None:
-        self.queue = queue
+    def __init__(self, task_registry: TaskRegistry):
+        self.task_registry = task_registry
+        task_registry.subscribe_task_end(self._on_task_ended)
+
+    def _on_task_ended(self, event: TaskEndedEvent) -> None:
+        """
+        Keep why a split ended without a result: celery forgets an ended task
+        """
+        ct = event.computing_task
+        if ct.kind != PrepareDatasetTask.name or event.reason == "finished":
+            return
+        error = event.error_message or "Task failed"
+        if event.reason == "stopped" or "interrupted by user" in error:
+            error = "Task cancelled"
+        ct.inputs.path_session.joinpath(f"{self.ERROR_PREFIX}{ct.id}").write_text(error)
 
     def _user_dir(self, username: str) -> Path:
         return Path(config.data_path).joinpath("prepare", slugify(username))
@@ -54,11 +73,11 @@ class Toolbox:
             raise HTTPException(status_code=404, detail="Session not found, please upload a file")
         return path
 
-    def _task_slug(self, username: str) -> str:
-        """
-        Pseudo project slug identifying the user's toolbox tasks in the queue
-        """
-        return f"prepare-{username}"
+    def _session_task_id(self, session_dir: Path) -> str | None:
+        try:
+            return session_dir.joinpath(self.TASK_FILE).read_text().strip() or None
+        except OSError:
+            return None
 
     def _clean_old_sessions(self, user_dir: Path) -> None:
         if not user_dir.exists():
@@ -141,7 +160,8 @@ class Toolbox:
         return pd.DataFrame(rows)
 
     def _preview(self, df: pd.DataFrame) -> list[dict]:
-        return df.head(self.PREVIEW_ROWS).fillna("").astype(str).to_dict("records")
+        head = df.head(self.PREVIEW_ROWS)
+        return head.astype(object).where(head.notna(), "").astype(str).to_dict("records")
 
     def upload(self, username: str, staged_path: Path, filename: str) -> PrepareSessionModel:
         """
@@ -167,6 +187,10 @@ class Toolbox:
             if len(df) == 0:
                 raise HTTPException(status_code=400, detail="The file contains no data")
             df.columns = [str(c) for c in df.columns]
+            # an integer column with missing values stays integer instead of float
+            df = df.convert_dtypes(
+                convert_string=False, convert_boolean=False, convert_floating=False
+            )
             df.to_parquet(session_dir.joinpath("raw.parquet"), index=False)
             target.unlink(missing_ok=True)
 
@@ -186,7 +210,7 @@ class Toolbox:
 
     def split(self, username: str, params: PrepareSplitModel) -> PrepareTaskModel:
         """
-        Launch the split task on the queue (gpu queue for wtpsplit)
+        Launch the split task on a celery worker (GPU queue for wtpsplit)
         """
         session_dir = self._session_dir(username, params.session_id)
         if not session_dir.joinpath("raw.parquet").exists():
@@ -213,64 +237,74 @@ class Toolbox:
         if params.min_chars < 0:
             raise HTTPException(status_code=400, detail="Minimum length must be positive")
 
+        # a previous split of this session must not write its result under the new one
+        previous = self._session_task_id(session_dir)
+        if previous:
+            self.task_registry.stop_task_by_id(previous)
+
         # remove results of a previous run
         session_dir.joinpath("result.parquet").unlink(missing_ok=True)
-        session_dir.joinpath("progress").unlink(missing_ok=True)
 
-        task = PrepareDataset(session_dir, params)
         try:
-            task_id = self.queue.add_task(
-                "prepare_dataset",
-                self._task_slug(username),
-                task,
-                queue="gpu" if params.method == "wtpsplit" else "cpu",
+            task_id = self.task_registry.start_task(
+                PrepareDatasetTask.name,
+                PrepareDatasetTaskInputs(
+                    user=username,
+                    session_id=params.session_id,
+                    path_session=session_dir,
+                    params=params,
+                ),
+                queue=QueueName.GPU if params.method == "wtpsplit" else None,
             )
+
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
+        # remember the task so status/stop can check it belongs to this session
+        session_dir.joinpath(self.TASK_FILE).write_text(task_id)
         return PrepareTaskModel(task_id=task_id)
 
     def stop(self, username: str, task_id: str) -> None:
         """
         Stop a running split task of the user
         """
-        element = self.queue.get(task_id)
-        if element is None or element.project_slug != self._task_slug(username):
+        user_dir = self._user_dir(username)
+        owned = user_dir.exists() and any(
+            session.is_dir() and self._session_task_id(session) == task_id
+            for session in user_dir.iterdir()
+        )
+        if not owned:
             raise HTTPException(status_code=404, detail="Task not found")
-        self.queue.kill(task_id)
+        self.task_registry.stop_task_by_id(task_id)
 
     def status(self, username: str, session_id: str, task_id: str) -> PrepareStatusModel:
         """
         Status of a split task; when done, add the number of rows and a preview
         """
+
+        # TODO: use task_registry :
+
         session_dir = self._session_dir(username, session_id)
         path_result = session_dir.joinpath("result.parquet")
 
-        element = self.queue.get(task_id)
-        if element is None or element.project_slug != self._task_slug(username):
-            # the queue may already have been cleaned
-            if path_result.exists():
-                df = pd.read_parquet(path_result)
-                return PrepareStatusModel(status="done", n_rows=len(df), preview=self._preview(df))
+        if self._session_task_id(session_dir) != task_id:
             return PrepareStatusModel(status="not found")
-
-        if element.state in ["pending", "running"]:
-            progress = None
-            try:
-                progress = float(session_dir.joinpath("progress").read_text())
-            except (OSError, ValueError):
-                pass
-            return PrepareStatusModel(status=element.state, progress=progress)
-
-        if element.state == "done" and path_result.exists():
+        # the result is only written at the very end and removed when a new split starts
+        if path_result.exists():
             df = pd.read_parquet(path_result)
             return PrepareStatusModel(status="done", n_rows=len(df), preview=self._preview(df))
 
-        error = "Task failed"
-        if element.state == "cancelled":
-            error = "Task cancelled"
-        elif element.future is not None and element.future.done() and element.future.exception():
-            error = str(element.future.exception())
-        return PrepareStatusModel(status="failed", error=error)
+        error_file = session_dir.joinpath(f"{self.ERROR_PREFIX}{task_id}")
+        if error_file.exists():
+            return PrepareStatusModel(status="failed", error=error_file.read_text())
+        if self.task_registry.get_computing_task(task_id) is None:
+            return PrepareStatusModel(status="failed", error="Task lost, please relaunch the split")
+
+        # queued or running: the worker reports progress once it starts
+        progress_report = self.task_registry.task_progress(task_id)
+        status = "running" if progress_report is not None else "pending"
+        return PrepareStatusModel(
+            status=status, progress=progress_report["progress"] if progress_report else None
+        )
 
     def export(self, username: str, session_id: str, format: str) -> FileResponse:
         """

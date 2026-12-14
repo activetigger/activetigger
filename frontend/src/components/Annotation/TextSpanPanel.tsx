@@ -1,8 +1,8 @@
 import chroma from 'chroma-js';
 import cx from 'classnames';
 import { motion } from 'framer-motion';
-import { CSSProperties, FC, useCallback, useEffect, useMemo, useState } from 'react';
-import { FaCheck, FaForward } from 'react-icons/fa';
+import { CSSProperties, FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FaCheck, FaForward, FaRegTrashAlt } from 'react-icons/fa';
 import { MdClear } from 'react-icons/md';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnnotateBlendTag, TextAnnotateBlend } from 'react-text-annotate-blend';
@@ -20,6 +20,16 @@ interface SpanInputProps {
   lastTag?: string;
   element?: ElementOutModel;
 }
+
+// menu opened on a click on an annotated span
+interface SpanMenu {
+  span: AnnotateBlendTag;
+  x: number;
+  y: number;
+}
+
+const sameSpan = (a: AnnotateBlendTag, b: AnnotateBlendTag) =>
+  a.start === b.start && a.end === b.end;
 
 export const TextSpanPanel: FC<SpanInputProps> = ({
   elementId,
@@ -39,16 +49,14 @@ export const TextSpanPanel: FC<SpanInputProps> = ({
     [displayConfig.labelsOrder, labels],
   );
 
-  const mode = displayConfig.spanAnnotationMode || 'locked';
-
   const [value, setValue] = useState<AnnotateBlendTag[]>([]);
   const [tag, setTag] = useState<string | null>(reorderedLabels[0] || null);
   const [comment, setComment] = useState<string>(
     element?.history ? element.history[0]?.comment || '' : '',
   );
-
-  const UNTAGGED = '__untagged__';
-  const UNTAGGED_COLOR = '#d1d5db';
+  const [menu, setMenu] = useState<SpanMenu | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const lastMouseUp = useRef({ x: 0, y: 0 });
 
   useEffect(() => setComment(element?.history ? element.history[0]?.comment || '' : ''), [element]);
 
@@ -58,19 +66,56 @@ export const TextSpanPanel: FC<SpanInputProps> = ({
     } else {
       setValue([]);
     }
+    setMenu(null);
   }, [lastTag]);
 
   useEffect(() => {
-    if (mode === 'neutral') {
-      setTag(null);
-    } else if (!tag) {
-      setTag(reorderedLabels[0] || null);
-    }
-  }, [mode, reorderedLabels, tag]);
+    if (!tag || !reorderedLabels.includes(tag)) setTag(reorderedLabels[0] || null);
+  }, [reorderedLabels, tag]);
 
-  const handleChange = (value: AnnotateBlendTag[]) => {
-    setValue(value);
+  // the library removes a span when it is clicked: open the label menu instead
+  const handleChange = (next: AnnotateBlendTag[]) => {
+    const isRemoval =
+      next.length < value.length && next.every((n) => value.some((v) => sameSpan(n, v)));
+    if (!isRemoval) {
+      setValue(next);
+      return;
+    }
+    const clicked = value.find((v) => !next.some((n) => sameSpan(n, v)));
+    if (clicked) setMenu((prev) => prev ?? { span: clicked, ...lastMouseUp.current });
   };
+
+  const setSpanLabel = (span: AnnotateBlendTag, label: string, color: string) => {
+    setValue((prev) => prev.map((s) => (sameSpan(s, span) ? { ...s, tag: label, color } : s)));
+    setMenu(null);
+  };
+
+  const removeSpan = (span: AnnotateBlendTag) => {
+    setValue((prev) => prev.filter((s) => !sameSpan(s, span)));
+    setMenu(null);
+  };
+
+  // close the menu on outside click, escape or scroll
+  useEffect(() => {
+    if (!menu) return;
+    const onMouseDown = (ev: MouseEvent) => {
+      if (!menuRef.current?.contains(ev.target as Node)) setMenu(null);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setMenu(null);
+    };
+    const onScroll = (ev: Event) => {
+      if (!menuRef.current?.contains(ev.target as Node)) setMenu(null);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [menu]);
 
   const skipAnnotation = useCallback(() => {
     if (element)
@@ -85,8 +130,7 @@ export const TextSpanPanel: FC<SpanInputProps> = ({
   }, [navigate, projectName, addElementInAnnotationSessionHistory, element]);
 
   const validateAnnotation = useCallback(() => {
-    const cleaned = value.filter((s) => s.tag !== UNTAGGED);
-    postAnnotation(JSON.stringify(cleaned) || JSON.stringify([]), elementId, comment);
+    postAnnotation(JSON.stringify(value) || JSON.stringify([]), elementId, comment);
     setValue([]);
   }, [postAnnotation, value, elementId, comment]);
 
@@ -121,24 +165,37 @@ export const TextSpanPanel: FC<SpanInputProps> = ({
     color: COLORS[label],
   }));
 
+  // keep the menu inside the window
+  const menuHeight = Math.min((options.length + 1) * 34 + 12, 320);
+  const menuStyle: CSSProperties | undefined = menu
+    ? {
+        left: Math.max(8, Math.min(menu.x, window.innerWidth - 240)),
+        top:
+          menu.y + 10 + menuHeight > window.innerHeight
+            ? Math.max(8, menu.y - 10 - menuHeight)
+            : menu.y + 10,
+      }
+    : undefined;
+
   return (
     <>
       <div className="annotation-frame" style={{ height: `${displayConfig.textFrameHeight}vh` }}>
         <motion.div
           animate={elementId ? { backgroundColor: ['#e8e9ff', '#f9f9f9'] } : {}}
           transition={{ duration: 1 }}
+          onMouseUpCapture={(ev) => {
+            lastMouseUp.current = { x: ev.clientX, y: ev.clientY };
+          }}
         >
           <TextAnnotateBlend
             style={{
               fontSize: '1.2rem',
             }}
+            markStyle={{ cursor: 'pointer' }}
             content={text || ''}
             onChange={handleChange}
             value={value || []}
             getSpan={(span) => {
-              if (mode === 'neutral') {
-                return { ...span, tag: UNTAGGED, color: UNTAGGED_COLOR };
-              }
               if (!tag) return span;
               return {
                 ...span,
@@ -149,32 +206,44 @@ export const TextSpanPanel: FC<SpanInputProps> = ({
           />
         </motion.div>
       </div>
-      <div className="tag-action-container">
-        {options.map((opt) => {
-          const isActive = mode === 'locked' && opt.value === tag;
-          const handleClick = () => {
-            if (mode === 'neutral') {
-              setValue((prev) =>
-                prev.map((s) =>
-                  s.tag === UNTAGGED ? { ...s, tag: opt.value, color: opt.color } : s,
-                ),
-              );
-            } else {
-              setTag(opt.value);
-            }
-          };
-          return (
+      {menu && (
+        <div className="span-annotation-menu" ref={menuRef} style={menuStyle} role="menu">
+          {options.map((opt) => (
             <button
               key={opt.value}
               type="button"
-              onClick={handleClick}
-              className={cx('span-annotation-label-selector', isActive && 'active')}
-              style={{ '--label-color': opt.color } as CSSProperties}
+              role="menuitem"
+              className={cx('span-annotation-menu-item', opt.value === menu.span.tag && 'active')}
+              onClick={() => setSpanLabel(menu.span, opt.value, opt.color)}
             >
-              {opt.label}
+              <span className="swatch" style={{ backgroundColor: opt.color }} />
+              <span className="name">{opt.label}</span>
+              {opt.value === menu.span.tag && <FaCheck size={12} />}
             </button>
-          );
-        })}
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            className="span-annotation-menu-item remove"
+            onClick={() => removeSpan(menu.span)}
+          >
+            <FaRegTrashAlt size={12} />
+            <span className="name">Remove</span>
+          </button>
+        </div>
+      )}
+      <div className="tag-action-container">
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => setTag(opt.value)}
+            className={cx('span-annotation-label-selector', opt.value === tag && 'active')}
+            style={{ '--label-color': opt.color } as CSSProperties}
+          >
+            {opt.label}
+          </button>
+        ))}
         <button
           type="button"
           className="btn-annotate-general-action tag-action-button span-annotation-validate"

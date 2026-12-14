@@ -41,7 +41,7 @@ export const ImportPredictionDataset: FC<ImportPredictionDatasetProps> = ({
   batchSize,
   kind = 'bert',
 }) => {
-  const maxSizeMB = 300;
+  const maxSizeMB = 600;
   const maxSize = maxSizeMB * 1024 * 1024; // 100 MB in bytes
 
   const { getPredictionsFile } = useGetPredictionsFile(projectSlug || null);
@@ -171,8 +171,14 @@ export const ImportPredictionDataset: FC<ImportPredictionDatasetProps> = ({
         )}
         <div className="container">
           <div className="w-75">
-            <label htmlFor="csvFile">Import text dataset to predict</label>
-            <input className="form-control" id="csvFile" type="file" {...register('files')} />
+            <label htmlFor="csvFile">Import text dataset to predict (csv, parquet, xlsx)</label>
+            <input
+              className="form-control"
+              id="csvFile"
+              type="file"
+              accept=".csv,.parquet,.xlsx"
+              {...register('files')}
+            />
             {
               // display datable if data available
               data !== null && (

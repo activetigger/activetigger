@@ -9,6 +9,9 @@ when a consumer claims the file, when the client cancels, or by the
 orchestrator's periodic cleanup once they are older than SESSION_TTL.
 """
 
+import base64
+import binascii
+import io
 import json
 import re
 import shutil
@@ -102,12 +105,29 @@ class UploadStaging:
         )
         return upload_id, safe_name
 
-    def write_chunk(self, username: str, upload_id: str, index: int, stream: BinaryIO) -> None:
+    def write_chunk(
+        self,
+        username: str,
+        upload_id: str,
+        index: int,
+        stream: BinaryIO,
+        base64_encoded: bool = False,
+    ) -> None:
         session_dir, meta = self._read_meta(username, upload_id)
         if meta["finished"]:
             raise HTTPException(status_code=400, detail="Upload already finished")
         if not 0 <= index < meta["total_chunks"]:
             raise HTTPException(status_code=400, detail="Chunk index out of range")
+
+        # chunks sent as base64 text get through firewalls that block binary bodies
+        if base64_encoded:
+            encoded = stream.read(MAX_CHUNK_BYTES * 4 // 3 + 5)
+            if stream.read(1):
+                raise HTTPException(status_code=413, detail="Chunk too large")
+            try:
+                stream = io.BytesIO(base64.b64decode(encoded, validate=True))
+            except binascii.Error:
+                raise HTTPException(status_code=400, detail="Invalid base64 chunk")
 
         # write to a temp name first so a retried chunk never reads half-written
         part_path = session_dir / PARTS_DIR / f"{index:06d}.part"

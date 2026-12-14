@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import pickle
 import shutil
 import time
 import uuid
@@ -12,47 +13,41 @@ import pandas as pd
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from pandas import DataFrame
+from task_manager.tasks.add_evalset_task import AddEvalsetTask, AddEvalsetTaskInputs
+from task_manager.tasks.compute_features_from_specs import FeatureSpec
+from task_manager.tasks.extend_features_task import ExtendFeaturesTask, ExtendFeaturesTaskInputs
+from task_manager.tasks.generate_call_task import GenerateCallTask, GenerateCallTaskInputs
+from task_manager.tasks.update_datasets_task import (
+    UpdateDatasetsTask,
+    UpdateDatasetsTaskInputs,
+)
 
 from activetigger.bertopic_manager import Bertopic
 from activetigger.config import config
 from activetigger.data import Data
 from activetigger.datamodels import (
     ActiveModel,
-    AuthUserModel,
     BertModelModel,
-    BertopicComputing,
     ElementInModel,
     ElementOutModel,
     EvalSetDataModel,
     EvalSetImageModel,
-    EventsModel,
-    FeatureComputing,
-    GenerationComputing,
     GenRunRequest,
-    GenRunSummary,
     ImageModelModel,
-    LexicometricsComputing,
-    LMComputing,
     NerModelModel,
     NextInModel,
     NextProjectStateModel,
     PredictedLabel,
-    ProcessComputing,
-    ProjectBaseModel,
-    ProjectCreatingModel,
     ProjectDescriptionModel,
-    ProjectionComputing,
     ProjectionOutModel,
     ProjectionOutModelNode,
     ProjectModel,
     ProjectStateModel,
     ProjectUpdateModel,
-    PromptComputing,
-    QuickModelComputing,
     QuickModelInModel,
     StaticFileModel,
+    TaskComputing,
     TextDatasetModel,
-    UpdateComputing,
 )
 from activetigger.db.manager import DatabaseManager
 from activetigger.errors import AlreadyExistsError, InvalidInputError, NotFoundError
@@ -62,6 +57,7 @@ from activetigger.functions import (
     dichotomize,
     get_dir_size,
     get_number_occurrences_per_label,
+    id_contains,
     regex_contains,
     remove_labels_without_enough_annotations,
     sanitize_query_expression,
@@ -71,18 +67,12 @@ from activetigger.imagemodels import ImageModels
 from activetigger.languagemodels import LanguageModels
 from activetigger.lexicometrics import Lexicometrics
 from activetigger.messages import Messages
-from activetigger.monitoring import Monitoring
 from activetigger.nermodels import NerModels
 from activetigger.projections import Projections
 from activetigger.prompts import BINDABLE_FEATURE_KINDS, Prompts
-from activetigger.queue_manager import Queue
 from activetigger.quickmodels import QuickModels
 from activetigger.schemes import Schemes
-from activetigger.tasks.add_evalset import AddEvalSet, AddEvalSetImage
-from activetigger.tasks.create_project import CreateProject, CreateProjectImagexp
-from activetigger.tasks.extend_features import ExtendFeatures
-from activetigger.tasks.generate_call import GenerateCall
-from activetigger.tasks.update_datasets import UpdateDatasets
+from activetigger.task_registry import TaskRegistry
 from activetigger.users import Users
 
 
@@ -174,11 +164,10 @@ class Project:
     status: str
     starting_time: float
     name: str
-    queue: Queue
-    computing: list
     path_models: Path
     data: Data
     db_manager: DatabaseManager
+    task_registry: TaskRegistry
     params: ProjectModel
     schemes: Schemes
     features: Features
@@ -189,25 +178,24 @@ class Project:
     projections: Projections
     messages: Messages
     errors: Errors
-    monitoring: Monitoring
 
     def __init__(
         self,
         project_slug: str,
-        queue: Queue,
         db_manager: DatabaseManager,
         path_models: Path,
         users: Users,
         messages: Messages,
+        task_registry: TaskRegistry,
     ) -> None:
         """
         Initialize the project
         - load if it exits in database
+        - computing is owned by the orchestrator so it outlives this object
         """
         self.status = "initialize"
         self.starting_time = time.time()
-        self.queue = queue
-        self.computing = []
+        self.task_registry = task_registry
         self.db_manager = db_manager
         self.path_models = path_models
         self.name = project_slug
@@ -215,7 +203,6 @@ class Project:
         self.errors = Errors()
         self.users = users
         self.messages = messages
-        self.monitoring = Monitoring(db_manager, project_slug)
 
         # cached project directory size (refreshed every _memory_cache_interval seconds)
         self._memory_cache: float = 0.0
@@ -276,18 +263,16 @@ class Project:
         # it (needed to list trained BERTs as a source for bert-embeddings).
         self.languagemodels = LanguageModels(
             project_slug,
-            self.params.dir,
-            self.queue,
-            self.computing,
-            self.db_manager,
-            config.resolve_file(config.file_bert_models),
+            path=self.params.dir,
+            task_registry=self.task_registry,
+            db_manager=self.db_manager,
+            list_models=config.resolve_file(config.file_bert_models),
         )
         self.features = Features(
             project_slug,
             self.data,
             self.path_models,
-            self.queue,
-            cast(list[FeatureComputing], self.computing),
+            self.task_registry,
             self.db_manager,
             self.params.language,
             kind=getattr(self.params, "kind", "text"),
@@ -300,8 +285,7 @@ class Project:
             self.prompts = Prompts(
                 project_slug,
                 self.params.dir,
-                self.queue,
-                self.computing,
+                self.task_registry,
                 self.features,
             )
 
@@ -321,8 +305,7 @@ class Project:
             self.imagemodels = ImageModels(
                 project_slug,
                 self.params.dir,
-                self.queue,
-                self.computing,
+                self.task_registry,
                 self.db_manager,
                 config.resolve_file(config.file_image_models),
             )
@@ -335,206 +318,31 @@ class Project:
             self.nermodels = NerModels(
                 project_slug,
                 self.params.dir,
-                self.queue,
-                self.computing,
+                self.task_registry,
                 self.db_manager,
                 config.resolve_file(config.file_bert_models),
             )
         self.quickmodels = QuickModels(
             project_slug,
             self.params.dir,
-            self.queue,
-            self.computing,
+            self.task_registry,
             self.db_manager,
             features=self.features,
         )
         self.generations = Generations(
-            project_slug, self.params.dir, self.computing, self.db_manager
+            project_slug, self.params.dir, self.db_manager, self.task_registry
         )
         self.projections = Projections(
-            project_slug, self.params.dir, self.computing, self.queue, self.db_manager
+            project_slug, self.params.dir, self.task_registry, self.db_manager
         )
-        self.lexicometrics = Lexicometrics(self.params.dir, self.computing, self.queue)
+        self.lexicometrics = Lexicometrics(self.project_slug, self.params.dir, self.task_registry)
         self.bertopic = Bertopic(
             project_slug,
             self.params.dir,
-            self.queue,
-            self.computing,
+            self.task_registry,
             self.features,
             self.db_manager,
         )
-
-    def start_project_creation(self, params: ProjectBaseModel, username: str, path: Path) -> None:
-        """
-        Manage process creation, sending the heavy process to the queue
-        """
-        self.status = "creating"
-
-        # test if the name of the column is specified
-        if params.col_id is None or params.col_id == "":
-            raise InvalidInputError("No column selected for the id")
-        if params.cols_text is None or len(params.cols_text) == 0:
-            raise InvalidInputError("No column selected for the text")
-
-        # add the dedicated directory
-        params.dir = path.joinpath(self.project_slug)
-
-        # send the process to the queue
-        unique_id = self.queue.add_task(
-            "create_project",
-            self.project_slug,
-            CreateProject(
-                self.project_slug,
-                params,
-                username,
-                data_all=config.data_all,
-                train_file=config.train_file,
-                valid_file=config.valid_file,
-                test_file=config.test_file,
-                features_file=config.features_file,
-                random_seed=config.random_seed,
-            ),
-            queue="cpu",
-        )
-
-        # Update the register
-        self.computing.append(
-            ProjectCreatingModel(
-                username=username,
-                project_slug=self.project_slug,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="create_project",
-                status="training",
-            )
-        )
-
-    def start_project_creation_imagexp(
-        self, params: ProjectBaseModel, username: str, path: Path
-    ) -> None:
-        """
-        Experimental: enqueue creation of an image project.
-        See docs/image-projects-strategy.md.
-        """
-        self.status = "creating"
-        params.dir = path.joinpath(self.project_slug)
-
-        unique_id = self.queue.add_task(
-            "create_project",
-            self.project_slug,
-            CreateProjectImagexp(
-                self.project_slug,
-                params,
-                username,
-                data_all=config.data_all,
-                train_file=config.train_file,
-                valid_file=config.valid_file,
-                test_file=config.test_file,
-                features_file=config.features_file,
-                random_seed=config.random_seed,
-            ),
-            queue="cpu",
-        )
-
-        self.computing.append(
-            ProjectCreatingModel(
-                username=username,
-                project_slug=self.project_slug,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="create_project",
-                status="training",
-            )
-        )
-
-    def finish_project_creation(
-        self,
-        username: str,
-        project: ProjectModel,
-        import_trainset_labels: pd.DataFrame | None = None,
-        import_validset_labels: pd.DataFrame | None = None,
-        import_testset_labels: pd.DataFrame | None = None,
-    ) -> None:
-        """
-        Get the result of the queue and finish the creation process
-        """
-        # add the project to the database
-        self.db_manager.projects_service.add_project(
-            project.project_slug, jsonable_encoder(project), username
-        )
-
-        # add the default scheme if needed
-        if import_trainset_labels is None or len(import_trainset_labels.columns) == 0:
-            self.db_manager.projects_service.add_scheme(
-                self.project_slug, config.default_scheme, [], "multiclass", "system"
-            )
-
-        # if labels/schemes to import, add them to the database
-        else:
-            for col in import_trainset_labels.columns:
-                scheme_name = col.replace("dataset_", "")
-                non_null = import_trainset_labels[col].dropna().astype(str)
-                span_kind, span_labels = _detect_span_scheme(non_null)
-                if span_kind:
-                    scheme_type = "span"
-                    scheme_labels = span_labels
-                else:
-                    delimiters = non_null.str.contains("|", regex=False).sum()
-                    if delimiters < 5:
-                        scheme_type = "multiclass"
-                        scheme_labels = list(non_null.unique())
-                    else:
-                        scheme_type = "multilabel"
-                        scheme_labels = list(non_null.str.split("|").explode().unique())
-                self.db_manager.projects_service.add_scheme(
-                    self.project_slug,
-                    scheme_name,
-                    scheme_labels,
-                    scheme_type,
-                    "system",
-                )
-                elements = [
-                    {"element_id": element_id, "annotation": label, "comment": ""}
-                    for element_id, label in import_trainset_labels[col].dropna().items()
-                ]
-                self.db_manager.projects_service.add_annotations(
-                    dataset="train",
-                    user_name=username,
-                    project_slug=self.project_slug,
-                    scheme=scheme_name,
-                    elements=elements,
-                )
-                if import_validset_labels is not None and col in import_validset_labels.columns:
-                    elements = [
-                        {"element_id": element_id, "annotation": label, "comment": ""}
-                        for element_id, label in import_validset_labels[col].dropna().items()
-                    ]
-                    self.db_manager.projects_service.add_annotations(
-                        dataset="valid",
-                        user_name=username,
-                        project_slug=self.project_slug,
-                        scheme=scheme_name,
-                        elements=elements,
-                    )
-                if import_testset_labels is not None and col in import_testset_labels.columns:
-                    elements = [
-                        {"element_id": element_id, "annotation": label, "comment": ""}
-                        for element_id, label in import_testset_labels[col].dropna().items()
-                    ]
-                    self.db_manager.projects_service.add_annotations(
-                        dataset="test",
-                        user_name=username,
-                        project_slug=self.project_slug,
-                        scheme=scheme_name,
-                        elements=elements,
-                    )
-
-        # add user authorizations
-        self.users.set_auth(
-            AuthUserModel(username=username, project_slug=project.project_slug, status="manager")
-        )
-
-        self.status = "created"
 
     def delete(self) -> None:
         """
@@ -562,7 +370,7 @@ class Project:
         if Path(f"{config.data_path}/projects/static/{self.name}").exists():
             shutil.rmtree(f"{config.data_path}/projects/static/{self.name}")
 
-    def drop_evalset(self, dataset: str) -> None:
+    def drop_evalset(self, dataset: str) -> str | None:
         """
         Clean all the test data of the project
         - remove the file
@@ -595,15 +403,15 @@ class Project:
         )
         # add reload
         self.data.load_dataset("all")
-        self._shrink_features_after_evalset_drop(dataset)
+        return self._start_shrink_features_after_evalset_drop_task(dataset)
 
-    def add_evalset(
+    def start_add_evalset_task(
         self,
         dataset,
         evalset: EvalSetDataModel | EvalSetImageModel,
         username: str,
         project_slug: str,
-    ) -> str | None:
+    ) -> str:
         """
         Add a eval dataset (test or valid)
         """
@@ -644,68 +452,60 @@ class Project:
                 evalset.col_label = None
             if evalset.col_id == "":
                 evalset.col_id = None
+            available_schemes = self.schemes.available()
+            unknown = [c for c in evalset.cols_label if c not in available_schemes]
+            if unknown:
+                raise Exception(
+                    "Selected label column(s) do not match any existing scheme: "
+                    + ", ".join(unknown)
+                )
 
-        # check existing task in the queue → if there is already an add_evalset task for this project and this dataset, we return the status of the task without adding a new one
-        if self.queue.current:
-            add_eval_task = next(
-                (
-                    t
-                    for t in self.queue.current
-                    if t.kind == "add_evalset"
-                    and t.project_slug == project_slug
-                    and t.task.dataset == dataset  # ty: ignore[unresolved-attribute]
+        # only one add_evalset task per dataset at a time
+        if any(
+            c.inputs.dataset == dataset
+            for c in cast(
+                list[TaskComputing[AddEvalsetTaskInputs]],
+                self.task_registry.project_computing_tasks(
+                    self.project_slug, kinds=["add_evalset"]
                 ),
-                None,
             )
-            if add_eval_task:
-                raise Exception("this set is already being added")
+        ):
+            raise Exception("this set is already being added")
 
+        payload: dict[str, Any]
         if isinstance(evalset, EvalSetImageModel):
             scheme_labels = (
                 self.schemes.available()[evalset.scheme].labels if evalset.scheme else None
             )
-            task = AddEvalSetImage(
-                dataset=dataset,
-                evalset=evalset,
-                project=self.params,
-                username=username,
-                index=self.data.get_full_id().index,
-                project_slug=project_slug,
-                scheme=scheme_labels,
-            )
+            available_schemes = self.schemes.available()
+            payload = {
+                "evalset_image": evalset,
+                "scheme": scheme_labels,
+                "schemes": {name: available_schemes[name].labels for name in evalset.cols_label},
+            }
         else:
             available_schemes = self.schemes.available()
             schemes_labels = {name: available_schemes[name].labels for name in evalset.cols_label}
-            task = AddEvalSet(
-                dataset=dataset,
-                evalset=evalset,
-                project=self.params,
-                username=username,
-                index=self.data.get_full_id().index,
+            payload = {"evalset_data": evalset, "schemes": schemes_labels}
+
+        # the worker checks id collisions (internal and external) against every id in the project
+        index_path = self.params.dir.joinpath(f"evalset_index_{uuid.uuid4().hex}.pkl")
+        index_path.write_bytes(pickle.dumps(self.data.get_full_id()["id_external"]))
+        try:
+            task_inputs = AddEvalsetTaskInputs(
                 project_slug=project_slug,
-                schemes=schemes_labels,
-            )
-
-        unique_id = self.queue.add_task(
-            "add_evalset",
-            project_slug,
-            task,
-            queue="cpu",
-        )
-        self.computing.append(
-            ProcessComputing(
+                dataset=dataset,
                 user=username,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind=f"add_evalset_{dataset}",
+                path_project=self.params.dir,
+                index_path=index_path,
+                **payload,
             )
-        )
-        if username == "root":
-            return unique_id
-        else:
-            return None
+            return self.task_registry.start_task(AddEvalsetTask.name, task_inputs)
+        except Exception:
+            index_path.unlink(missing_ok=True)
+            raise
 
-    def _refresh_features_after_evalset(self, eval_dataset: str, username: str) -> None:
+    def _refresh_features_after_evalset(self, eval_dataset: str, username: str) -> str | None:
         """
         Bring the features file to the new train+valid+test shape after a
         new eval set has been loaded. If every existing feature can be
@@ -728,15 +528,15 @@ class Project:
         ):
             try:
                 data = self.features.concat_split_column("text", eval_dataset)
-                specs = self.features.build_compute_specs(list(features_meta), data)
-                self._enqueue_extend_features(specs, eval_dataset, username)
-                return
+                specs, data_path = self.features.build_compute_specs(list(features_meta), data)
+                return self._start_extend_features_task(specs, data_path, eval_dataset, username)
+
             except Exception as ex:
                 print(f"Cannot extend features for the new {eval_dataset} set: {ex}")
         self.features.reset_features_file()
         self.quickmodels.drop_models(which="all")
 
-    def _shrink_features_after_evalset_drop(self, eval_dataset: str) -> None:
+    def _start_shrink_features_after_evalset_drop_task(self, eval_dataset: str) -> str | None:
         """
         Remove the dropped eval set's rows from the features file in a
         background task. Row removal needs no recomputation, so every
@@ -747,36 +547,44 @@ class Project:
             self.features.reset_features_file()
             self.quickmodels.drop_models(which="all")
             return
-        self._enqueue_extend_features([], eval_dataset, "system")
+        data_path = self.features.pickle_for_task(pd.Series(dtype=object))
+        return self._start_extend_features_task([], data_path, eval_dataset, "system")
 
     def _kill_running_feature_extensions(self) -> bool:
-        running = [c for c in self.computing if getattr(c, "kind", None) == "extend_features"]
+        running = [
+            c
+            for c in self.task_registry.project_computing_tasks(
+                self.project_slug, kinds=["extend_features"]
+            )
+        ]
         for c in running:
-            self.queue.kill(c.unique_id)
+            self.task_registry.stop_task(c)
         return bool(running)
 
-    def _enqueue_extend_features(self, specs: list[dict], eval_dataset: str, username: str) -> None:
+    def _start_extend_features_task(
+        self, specs: list[FeatureSpec], data_path: Path, eval_dataset: str, username: str
+    ) -> str:
         eval_data = getattr(self.data, eval_dataset)
         new_index = eval_data.index if eval_data is not None else pd.Index([])
-        task = ExtendFeatures(
-            specs=specs,
-            path_process=self.features.path_all.parent,
-            path_models=self.features.path_models,
-            language=self.features.lang,
-            path_features=self.features.path_features,
-            eval_dataset=eval_dataset,
-            new_index=new_index,
-            full_index=self.data.index.index,
-        )
-        unique_id = self.queue.add_task("extend_features", self.name, task, queue="cpu")
-        self.computing.append(
-            ProcessComputing(
+        indexes_path = self.features.pickle_for_task((new_index, self.data.index.index))
+        try:
+            task_inputs = ExtendFeaturesTaskInputs(
                 user=username,
-                unique_id=unique_id,
-                time=datetime.now(timezone.utc),
-                kind="extend_features",
+                project_slug=self.name,
+                specs=specs,
+                data_path=data_path,
+                indexes_path=indexes_path,
+                path_process=self.features.path_all.parent,
+                path_models=self.features.path_models,
+                language=self.features.lang,
+                path_features=self.features.path_features,
+                eval_dataset=eval_dataset,
             )
-        )
+            return self.task_registry.start_task(ExtendFeaturesTask.name, task_inputs)
+        except Exception:
+            data_path.unlink(missing_ok=True)
+            indexes_path.unlink(missing_ok=True)
+            raise
 
     def _recover_features_after_failed_extension(self) -> None:
         """
@@ -788,7 +596,7 @@ class Project:
         self.features.reset_features_file()
         self.quickmodels.drop_models(which="all")
 
-    def train_quickmodel(
+    def start_train_quickmodel_task(
         self,
         quickmodel: QuickModelInModel,
         username: str,
@@ -803,24 +611,24 @@ class Project:
         availabe_schemes = self.schemes.available()
         quickmodel.features = [i for i in quickmodel.features if i is not None]
         if quickmodel.features is None or len(quickmodel.features) == 0:
-            raise Exception("No features selected")
+            raise InvalidInputError("No features selected")
         if quickmodel.model not in list(self.quickmodels.available_models.keys()):
-            raise Exception("Model not available")
+            raise InvalidInputError("Model not available")
         if quickmodel.scheme not in availabe_schemes:
             raise NotFoundError("Scheme not available")
         if len(availabe_schemes[quickmodel.scheme].labels) < 2:
-            raise Exception("Not enough labels in the scheme")
+            raise InvalidInputError("Not enough labels in the scheme")
         exist = self.quickmodels.exists(quickmodel.name)
         if exist and not retrain:
             raise AlreadyExistsError("A quickmodel with this name already exists")
         if not exist and retrain:
-            raise Exception("No quickmodel with this name to retrain")
+            raise InvalidInputError("No quickmodel with this name to retrain")
 
         # only dfm feature for multi_naivebayes (FORCE IT if available else error)
         if quickmodel.model == "multi_naivebayes":
             dfm_features = [f for f in self.features.map if f.startswith("dfm")]
             if not dfm_features:
-                raise Exception("No dfm features available")
+                raise InvalidInputError("No dfm features available")
             quickmodel.features = dfm_features
             quickmodel.standardize = False
 
@@ -844,13 +652,13 @@ class Project:
         counts = df_scheme["labels"].value_counts()
         valid_categories = counts[counts >= n_min_annotated]
         if len(valid_categories) < 2:
-            raise Exception(
-                f"Not enough annotated elements (should be more than {n_min_annotated})"
+            raise InvalidInputError(
+                f"Not enough annotated elements (should be more than {n_min_annotated} for each category)"
             )
 
         col_features = list(df_features.columns)
         data = pd.concat([df_scheme, df_features], axis=1)
-        process_id = self.quickmodels.compute_quickmodel(
+        task = self.quickmodels.start_train_ml_task(
             project_slug=self.params.project_slug,
             user=username,
             scheme=quickmodel.scheme,
@@ -869,15 +677,9 @@ class Project:
             retrain=retrain,
             texts=self.data.train["text"] if self.data.train is not None else None,
         )
-        self.monitoring.register_process(
-            process_name=process_id,
-            kind="train_quickmodel",
-            parameters={},
-            user_name=username,
-        )
-        return process_id
+        return task
 
-    def retrain_quickmodel(self, name: str, scheme: str, username: str) -> None:
+    def get_retrain_quickmodel_task(self, name: str, scheme: str, username: str) -> str:
         """
         Retrain a quickmodel
         """
@@ -896,7 +698,7 @@ class Project:
             exclude_labels=model.exclude_labels,
             test_size=model.test_size,
         )
-        self.train_quickmodel(quickmodel, username, retrain=True)
+        return self.start_train_quickmodel_task(quickmodel, username, retrain=True)
 
     def get_model_prediction(self, type: str, name: str) -> pd.DataFrame:
         """
@@ -1012,6 +814,22 @@ class Project:
                     "Wrong-prediction filter requires an active model with predictions"
                 )
             f = df["labels"].notna() & (df["labels"] != proba["prediction"])
+            # on specific labels: annotated with one of them but not predicted
+            if next.on_labels is not None and len(next.on_labels) > 0:
+                multilabel = self.schemes.available()[next.scheme].kind == "multilabel"
+
+                def has_label(values: pd.Series, label: str) -> pd.Series:
+                    parts = values.fillna("").astype(str)
+                    if multilabel:
+                        return parts.apply(lambda v: label in v.split("|"))
+                    return parts == label
+
+                missed = pd.Series(False, index=df.index)
+                for label in next.on_labels:
+                    missed = missed | (
+                        has_label(df["labels"], label) & ~has_label(proba["prediction"], label)
+                    )
+                f = missed
         else:
             f = pd.Series(True, index=df.index)
 
@@ -1038,7 +856,9 @@ class Project:
             # sanitize
             df["ID"] = df.index  # duplicate the id column
             filter_san = clean_regex(next.filter)
-            if "CONTEXT=" in filter_san:  # case to search in the context
+            if filter_san.startswith("ID="):  # case to search by id (* as wildcard)
+                f_regex = id_contains(df.index, filter_san[len("ID=") :])
+            elif "CONTEXT=" in filter_san:  # case to search in the context
                 f_regex = regex_contains(
                     df[existing_cols_contexts + ["ID"]].apply(
                         lambda row: " ".join(row.values.astype(str)), axis=1
@@ -1085,13 +905,13 @@ class Project:
             raise ValueError(
                 "No element available with this selection mode and history. Clear the history to access previous elements."
             )
-        n_sample = f.sum()  # use len(ss) for adding history
+        n_sample = int(f.sum())  # use len(ss) for adding history
 
         n = min(max(1, next.n), 100)
         element_ids: list = []
         indicators: dict = {}
         similarities: dict = {}
-        ranks: dict = {}
+        ranks: dict[str, int] = {}
 
         # validate selection method
         valid_selections = {"fixed", "random", "maxprob", "active", "prompt"}
@@ -1185,7 +1005,7 @@ class Project:
                     raise ValueError(
                         f"Expected unique position for {eid} in prompt ranking, got {type(loc).__name__}"
                     )
-                ranks[eid] = loc + 1
+                ranks[eid] = int(loc) + 1
                 indicators[eid] = f"similarity: {round(similarities[eid], 3)}"
         if len(element_ids) == 0:
             raise NotFoundError("No element available with this selection mode.")
@@ -1537,6 +1357,7 @@ class Project:
                 self.params.project_slug
             ),
             users=self.users.state(self.params.project_slug),
+            n_available=self.data.n_available,
         )
         self._state_cache = result
         self._state_cache_time = now
@@ -1797,6 +1618,9 @@ class Project:
         # Row-level columns are shared across schemes (one value per row).
         # Annotation-level columns are produced per scheme and prefixed.
         SHARED_COLS = ["dataset", "text", "id_external"]
+        # no text in the export when raw export is disabled
+        if not config.allow_export:
+            SHARED_COLS.remove("text")
         SCHEME_COLS = ["labels", "user", "timestamp", "comment"]
 
         if format not in ["csv", "parquet", "xlsx"]:
@@ -1872,16 +1696,6 @@ class Project:
 
         return FileResponse(path.joinpath(file_name), filename=file_name)
 
-    def get_process(
-        self, kind: str | list, user: str
-    ) -> list[FeatureComputing | LMComputing | QuickModelComputing]:
-        """
-        Get current processes
-        """
-        if isinstance(kind, str):
-            kind = [kind]
-        return [e for e in self.computing if e.user == user and e.kind in kind]
-
     def export_raw(self, project_slug: str) -> StaticFileModel:
         """
         Export raw data
@@ -1904,19 +1718,26 @@ class Project:
             shutil.copyfile(path_origin, path_target)
         return StaticFileModel(name=name, path=f"{project_slug}/{name}")
 
-    def start_update_project(self, update: ProjectUpdateModel, username: str) -> None:
+    def start_update_project_task(self, update: ProjectUpdateModel, username: str) -> str:
         """
         Update project parameters
 
         For text/contexts/expand, it needs to draw from raw data
         - direct small modification
-        - bigger modification (texts/contexts/expand) with the queue
+        - bigger modification (texts/contexts/expand) on a worker
         """
 
         if not self.params.dir:
             raise ValueError("No directory for project")
         if self.data.train is None:
             raise ValueError("No train data for project")
+
+        # the worker samples the new elements in what is left of the corpus
+        n_available = self.data.n_available
+        if update.add_n_train and n_available is not None and update.add_n_train > n_available:
+            raise InvalidInputError(
+                f"Only {n_available} elements of the corpus can still be added to the trainset"
+            )
 
         # update the name
         if update.project_name and update.project_name != self.params.project_name:
@@ -1926,32 +1747,28 @@ class Project:
         if update.language and update.language != self.params.language:
             self.params.language = update.language
 
-        # for other updates, add task to the queue
-        unique_id = self.queue.add_task(
-            kind="update_datasets",
+        # image projects: the text column holds the image path
+        if self.params.kind == "image":
+            update.cols_text = None
+
+        # for other updates, send a task to a worker; the callback saves the params
+
+        task_inputs = UpdateDatasetsTaskInputs(
+            user=username,
             project_slug=self.name,
-            task=UpdateDatasets(
-                project_params=self.params,
-                update=update,
-            ),
-            queue="cpu",
+            path_project=self.params.dir,
+            cols_context=self.params.cols_context,
+            cols_text=self.params.cols_text,
+            update=update,
         )
-        self.computing.append(
-            UpdateComputing(
-                unique_id=unique_id,
-                user=username,
-                time=datetime.now(timezone.utc),
-                kind="update_datasets",
-                update=update,
-            )
-        )
+        return self.task_registry.start_task(UpdateDatasetsTask.name, task_inputs)
 
     def start_languagemodel_training(self, bert: BertModelModel, username: str) -> None:
         """
         Launch a training process
         """
         # Check if there is no other competing processes : 1 active process by user
-        if len(self.languagemodels.current_user_processes(username)) > 0:
+        if len(self.task_registry.project_computing_tasks(self.project_slug, user=username)) > 0:
             raise Exception(
                 "User already has a process launched, please wait before launching another one"
             )
@@ -1998,8 +1815,9 @@ class Project:
             min_freq = df["labels"].value_counts().sort_values().min()
             df = df.groupby("labels").sample(n=min_freq)
 
+        print(f"start trainign process {bert.name}")
         # launch training process
-        process_id = self.languagemodels.start_training_process(
+        self.languagemodels.start_training_process(
             name=bert.name,
             project=self.name,
             user=username,
@@ -2021,14 +1839,8 @@ class Project:
             label_for_dichotomization=bert.dichotomize if use_dichotomization else None,
             exclude_labels=bert.exclude_labels,
         )
-        self.monitoring.register_process(
-            process_name=process_id,
-            kind="train_languagemodel",
-            parameters={},
-            user_name=username,
-        )
 
-    def start_ner_training(self, ner: NerModelModel, username: str) -> None:
+    def start_ner_training_task(self, ner: NerModelModel, username: str) -> str:
         """
         Launch fine-tuning of a token-classification model for a span scheme.
 
@@ -2039,11 +1851,8 @@ class Project:
         """
         if self.nermodels is None:
             raise Exception("NER fine-tuning is not available for this project")
-        if (
-            len(self.languagemodels.current_user_processes(username))
-            + len(self.nermodels.current_user_processes(username))
-            > 0
-        ):
+        # TODO: should we test only a set of task kinds ?
+        if len(self.task_registry.project_computing_tasks(self.project_slug, user=username)) > 0:
             raise Exception(
                 "User already has a process launched, please wait before launching another one"
             )
@@ -2057,7 +1866,7 @@ class Project:
         if scheme.kind != "span":
             raise Exception(f"NER training requires a span scheme (got kind: {scheme.kind})")
 
-        process_id = self.nermodels.start_training_process(
+        return self.nermodels.start_training_task(
             name=ner.name,
             project=self.name,
             user=username,
@@ -2071,14 +1880,8 @@ class Project:
             test_size=ner.test_size,
             max_length=ner.max_length,
         )
-        self.monitoring.register_process(
-            process_name=process_id,
-            kind="train_ner",
-            parameters={},
-            user_name=username,
-        )
 
-    def start_ner_prediction(
+    def start_ner_prediction_task(
         self,
         username: str,
         dataset_type: str,
@@ -2087,7 +1890,7 @@ class Project:
         model_name: str,
         external_dataset: TextDatasetModel | None = None,
         batch_size: int = 16,
-    ) -> None:
+    ) -> str:
         """
         Launch a NER prediction run. Mirrors start_language_model_prediction
         but drops training_kind dispatch (always "ner") and routes to
@@ -2129,7 +1932,7 @@ class Project:
         if scheme.kind != "span":
             raise Exception(f"NER prediction requires a span scheme (got kind: {scheme.kind})")
 
-        process_id = self.nermodels.start_predicting_process(
+        return self.nermodels.start_predicting_process(
             project_slug=self.name,
             name=model_name,
             user=username,
@@ -2145,14 +1948,8 @@ class Project:
             path_valid=path_valid,
             path_test=path_test,
         )
-        self.monitoring.register_process(
-            process_name=process_id,
-            kind="predict_ner",
-            parameters={},
-            user_name=username,
-        )
 
-    def start_image_model_training(self, image: ImageModelModel, username: str) -> None:
+    def start_image_model_training(self, image: ImageModelModel, username: str) -> str:
         """
         Launch an image-classification fine-tuning process for an image project.
         """
@@ -2160,9 +1957,9 @@ class Project:
             raise Exception("Image fine-tuning is only available for image projects")
         # Cross-manager check: forbid stacking an image training on top of an
         # existing BERT process (and vice versa) for the same user.
-        already = self.languagemodels.current_user_processes(
-            username
-        ) + self.imagemodels.current_user_processes(username)
+        already = self.task_registry.project_computing_tasks(
+            self.project_slug, user=username, kinds=["train_bert", "train_image"]
+        )
         if len(already) > 0:
             raise Exception(
                 "User already has a process launched, please wait before launching another one"
@@ -2194,7 +1991,7 @@ class Project:
             min_freq = df["labels"].value_counts().sort_values().min()
             df = df.groupby("labels").sample(n=min_freq)
 
-        process_id = self.imagemodels.start_training_process(
+        return self.imagemodels.start_training_task(
             name=image.name,
             project=self.name,
             user=username,
@@ -2213,12 +2010,6 @@ class Project:
             exclude_labels=image.exclude_labels,
             fp16=image.fp16,
         )
-        self.monitoring.register_process(
-            process_name=process_id,
-            kind="train_imagemodel",
-            parameters={},
-            user_name=username,
-        )
 
     def start_image_model_prediction(
         self,
@@ -2228,7 +2019,7 @@ class Project:
         scheme_name: str,
         model_name: str,
         batch_size: int = 32,
-    ) -> None:
+    ) -> str:
         """
         Launch an image-classification prediction process.
 
@@ -2269,7 +2060,7 @@ class Project:
                 f"Prediction does not support this type of scheme (kind: {training_kind})"
             )
         scheme_labels = scheme_.labels
-        self.imagemodels.start_predicting_process(
+        task = self.imagemodels.start_predicting_task(
             project_slug=self.name,
             name=model_name,
             user=username,
@@ -2285,8 +2076,10 @@ class Project:
             path_valid=path_valid,
             path_test=path_test,
         )
+        # maybe we could use orchestrator.create_trask direclty here ?
+        return task
 
-    def start_language_model_prediction(
+    def start_language_model_prediction_task(
         self,
         username: str,
         dataset_type: str,
@@ -2295,7 +2088,7 @@ class Project:
         model_name: str,
         external_dataset: TextDatasetModel | None = None,
         batch_size: int = 32,
-    ) -> None:
+    ) -> str:
         """
         Fetch all necessary data and launch a prediction process
         """
@@ -2336,7 +2129,7 @@ class Project:
                 f"Prediction does not support this type of scheme (kind: {training_kind})"
             )
         scheme_labels = scheme_.labels
-        process_id = self.languagemodels.start_predicting_process(
+        return self.languagemodels.start_predicting_task(
             project_slug=self.name,
             name=model_name,
             user=username,
@@ -2353,21 +2146,15 @@ class Project:
             path_valid=path_valid,
             path_test=path_test,
         )
-        self.monitoring.register_process(
-            process_name=process_id,
-            kind="predict_languagemodel",
-            parameters={},
-            user_name=username,
-        )
 
-    def start_quick_model_prediction(
+    def start_quick_model_prediction_task(
         self,
         username: str,
         dataset_type: str,
         datasets: list[str] | None,
         scheme_name: str,
         model_name: str,
-    ) -> None:
+    ) -> str:
         """
         Fetch all necessary data and launch prediction process
         """
@@ -2385,7 +2172,7 @@ class Project:
         df["text"] = labels["text"]
 
         # add the data for the labels
-        self.quickmodels.start_predicting_process(
+        return self.quickmodels.start_predicting_process(
             name=model_name,
             username=username,
             df=df,
@@ -2466,7 +2253,9 @@ class Project:
         """
         Launch a pipeline on a dataset (sample). Returns the run id.
         """
-        if any(e.kind == "generation" and e.user == username for e in self.computing):
+        if self.task_registry.project_computing_tasks(
+            self.name, user=username, kinds=[GenerateCallTask.name]
+        ):
             raise Exception("A generation is already running for this user")
         pipeline, params, steps, api_key = self.generations.load_pipeline(pipeline_id)
         path_output = self.generations.new_run_path()
@@ -2482,43 +2271,38 @@ class Project:
             n_elements=n_elements,
             path=str(path_output),
         )
-        unique_id = self.queue.add_task(
-            "generation",
-            self.name,
-            GenerateCall(
-                path_process=self.params.dir,
-                run_id=run_id,
-                path_input=path_input,
-                delete_input=delete_input,
-                prompt=pipeline.prompt,
-                model_slug=pipeline.model_slug,
-                endpoint=pipeline.credentials.endpoint,
-                api_key=api_key,
-                params=params,
-                steps=steps,
-                labels=labels,
-                cols_context=self.params.cols_context,
-                path_output=path_output,
-                n_workers=request.n_workers,
-            ),
-        )
-        self.computing.append(
-            GenerationComputing(
-                unique_id=unique_id,
-                user=username,
-                project=self.name,
-                run_id=run_id,
-                pipeline_id=pipeline_id,
-                pipeline_name=pipeline.name,
-                number=n_elements,
-                dataset=request.dataset,
-                time=datetime.now(timezone.utc),
-                kind="generation",
-                get_progress=GenerateCall.get_progress_callback(
-                    self.params.dir.joinpath(unique_id) if self.params.dir is not None else None
+        # the decrypted key goes to the worker through a file, never the broker
+        path_secret = path_output.with_name(path_output.stem + "_key")
+        path_secret.write_text(api_key)
+        path_secret.chmod(0o600)
+        try:
+            self.task_registry.start_task(
+                GenerateCallTask.name,
+                GenerateCallTaskInputs(
+                    project_slug=self.name,
+                    user=username,
+                    run_id=run_id,
+                    pipeline_id=pipeline_id,
+                    pipeline_name=pipeline.name,
+                    dataset=request.dataset,
+                    path_input=path_input,
+                    delete_input=delete_input,
+                    path_output=path_output,
+                    path_secret=path_secret,
+                    prompt=pipeline.prompt,
+                    model_slug=pipeline.model_slug,
+                    endpoint=pipeline.credentials.endpoint,
+                    params=params,
+                    steps=steps,
+                    labels=labels,
+                    cols_context=self.params.cols_context,
+                    n_workers=request.n_workers,
                 ),
             )
-        )
+        except Exception:
+            path_secret.unlink(missing_ok=True)
+            self.generations.close_unfinished_run(run_id, "error")
+            raise
         return run_id
 
     def run_to_scheme(self, run_id: int, scheme_name: str, username: str) -> int:
@@ -2569,280 +2353,6 @@ class Project:
         except Exception:
             pass
         return table
-
-    def clean_process(self, e: ProcessComputing) -> None:
-        """
-        Clean a process from computing and queue
-        """
-        self.computing.remove(e)
-        self.queue.delete(e.unique_id)
-
-    def update_processes(self) -> None:
-        """
-        Update completed processes and do specific operations regarding their kind
-        - get the result from the queue
-        - add the result if needed
-        - manage error if needed
-        """
-        add_predictions = {}
-
-        # loop on the current process
-        for e in self.computing.copy():
-            # get the process
-            process = self.queue.get(e.unique_id)
-            if process is None:
-                self.clean_process(e)
-                continue
-
-            # check if the process is done, else continue
-            if process.future is None or not process.future.done():
-                continue
-
-            # log error if exists in the process execution
-            exception = process.future.exception()
-            if exception:
-                # User-initiated cancellations are not errors; clean up silently.
-                if process.state == "cancelled":
-                    print(f"Process {e.kind} cancelled by user")
-                    if e.kind == "extend_features":
-                        self._recover_features_after_failed_extension()
-                    if e.kind == "generation":
-                        self.generations.finish_run(
-                            cast(GenerationComputing, e).run_id, "interrupted"
-                        )
-                    self.clean_process(e)
-                    continue
-                print(f"Error in {e.kind} : {exception}")
-                exception_str = str(exception)
-                if any(
-                    s in exception_str
-                    for s in [
-                        "CUDA",
-                        "CUDACachingAllocator",
-                        "out of memory",
-                        "NVML",
-                        "cuda",
-                    ]
-                ):
-                    message = (
-                        f"Error for process {e.kind} : GPU error — not enough GPU memory available. "
-                        "Try reducing the batch size, the max sequence length, or using a smaller model. "
-                        f"Details: {exception_str}"
-                    )
-                else:
-                    message = f"Error for process {e.kind} : {exception}"
-                self.errors.add(message)
-
-                # specific case for project creation ; delete the project
-                if e.kind == "create_project":
-                    print("Error in project creation")
-                    self.status = "error"
-
-                # a failed extension leaves a features file with the
-                # pre-eval-set shape; reset to the safe empty state
-                if e.kind == "extend_features":
-                    self._recover_features_after_failed_extension()
-
-                if e.kind == "generation":
-                    self.generations.finish_run(cast(GenerationComputing, e).run_id, "error")
-
-                self.clean_process(e)
-                continue
-
-            # get the result and do specific operations, if it fails, log the error
-            try:
-                results = process.future.result()
-                match e.kind:
-                    case "create_project":
-                        e = cast(ProjectCreatingModel, e)
-                        if results is None:
-                            print("No result from project creation")
-                            raise Exception("No result from project creation")
-                        self.finish_project_creation(
-                            e.username, results[0], results[1], results[2], results[3]
-                        )
-                    case "update_datasets":
-                        e = cast(UpdateComputing, e)
-                        self.db_manager.projects_service.update_project(
-                            self.params.project_slug, jsonable_encoder(results[0])
-                        )
-                        self.params = results[0]
-                        # reload the data in memory
-                        self.data.load_dataset("all")
-                        # reset the features file and load the dataset again
-                        if results[1]:
-                            self.features.reset_features_file()
-                            self.bertopic.clear_bertopic()
-                            self.projections.clear_projections()
-
-                    case "train_bert":
-                        model = cast(LMComputing, e)
-                        events = cast(EventsModel, results)
-                        self.languagemodels.add(model)
-                        self.monitoring.close_process(model.unique_id, events)
-                    case "predict_bert":
-                        prediction = cast(LMComputing, e)
-                        if (
-                            results is not None
-                            and results.path
-                            and "predict_annotable.parquet" in results.path
-                        ):
-                            add_predictions["predict_" + prediction.model_name] = results.path
-                        self.languagemodels.add(prediction)
-                        if results is not None and results.events is not None:
-                            self.monitoring.close_process(prediction.unique_id, results.events)
-                    case "train_image":
-                        if self.imagemodels is None:
-                            continue
-                        model = cast(LMComputing, e)
-                        events = cast(EventsModel, results)
-                        self.imagemodels.add(model)
-                        self.monitoring.close_process(model.unique_id, events)
-                    case "predict_image":
-                        if self.imagemodels is None:
-                            continue
-                        prediction = cast(LMComputing, e)
-                        if (
-                            results is not None
-                            and results.path
-                            and "predict_annotable.parquet" in results.path
-                        ):
-                            add_predictions["predict_" + prediction.model_name] = results.path
-                        self.imagemodels.add(prediction)
-                    case "train_ner":
-                        if self.nermodels is None:
-                            continue
-                        model = cast(LMComputing, e)
-                        events = cast(EventsModel, results)
-                        self.nermodels.add(model)
-                        self.monitoring.close_process(model.unique_id, events)
-                    case "predict_ner":
-                        if self.nermodels is None:
-                            continue
-                        prediction = cast(LMComputing, e)
-                        if (
-                            results is not None
-                            and results.path
-                            and "predict_annotable.parquet" in results.path
-                        ):
-                            add_predictions["predict_" + prediction.model_name] = results.path
-                        self.nermodels.add(prediction)
-                        if results is not None and results.events is not None:
-                            self.monitoring.close_process(prediction.unique_id, results.events)
-                    case "train_quickmodel":
-                        sm = cast(QuickModelComputing, e)
-
-                        # Retrieve the additional events if they exist
-                        events = cast(EventsModel, results)
-                        self.quickmodels.add(sm)
-                        self.monitoring.close_process(sm.unique_id, events)
-                    case "predict_quickmodel":
-                        sm = cast(QuickModelComputing, e)
-                    case "predict_with_features":
-                        pf = cast(QuickModelComputing, e)
-                        self.quickmodels.mark_prediction_done(pf.name, pf.dataset)
-                    case "feature":
-                        feature_computation = cast(FeatureComputing, e)
-                        self.features.add(
-                            feature_computation.name,
-                            feature_computation.type,
-                            feature_computation.user,
-                            feature_computation.parameters,
-                            results,
-                        )
-                    case "prompt":
-                        prompt_computation = cast(PromptComputing, e)
-                        if self.prompts is not None and results is not None:
-                            self.prompts.receive_result(prompt_computation, results)
-                    case "prompt_similarity":
-                        # the task already saved the similarity parquet;
-                        # availability is derived from the file on disk
-                        pass
-                    case "projection":
-                        projection = cast(ProjectionComputing, e)
-                        self.projections.add(projection, results)
-                    case "lexicometrics":
-                        lexicometrics_computation = cast(LexicometricsComputing, e)
-                        self.lexicometrics.add(lexicometrics_computation, results)
-                    case "generation":
-                        e = cast(GenerationComputing, e)
-                        summary = cast(GenRunSummary, results)
-                        self.generations.finish_run(
-                            summary.run_id,
-                            "interrupted" if summary.interrupted else "done",
-                            n_elements=summary.n_elements,
-                        )
-                    case "bertopic":
-                        bertopic_model = cast(BertopicComputing, e)
-                        events = cast(EventsModel, results)
-                        self.bertopic.add(bertopic_model)
-                        self.monitoring.close_process(bertopic_model.unique_id, events)
-                    case "extend_features":
-                        self.features.map, self.features.n = self.features.get_map()
-                        if self.features.n != len(self.data.index):
-                            self._recover_features_after_failed_extension()
-                    case kind if kind.startswith("add_evalset_"):
-                        e = cast(ProcessComputing, e)
-                        if results is not None and len(results) > 0:
-                            (
-                                eval_dataset,
-                                user_name,
-                                proj_slug,
-                                schemes_elements,
-                            ) = results[0]
-                            for scheme_name, elements in schemes_elements:
-                                if elements:
-                                    self.db_manager.projects_service.add_annotations(
-                                        eval_dataset,
-                                        user_name,
-                                        proj_slug,
-                                        scheme_name,
-                                        elements,
-                                    )
-                            # update params with the new evalset
-                            setattr(self.params, eval_dataset, getattr(results[1], eval_dataset))
-                            setattr(
-                                self.params,
-                                f"n_{eval_dataset}",
-                                getattr(results[1], f"n_{eval_dataset}"),
-                            )
-                            self.db_manager.projects_service.update_project(
-                                self.params.project_slug, jsonable_encoder(self.params)
-                            )
-                            # load the new eval set before refreshing features so the
-                            # features file covers the full train+valid+test index
-                            self.data.load_dataset(eval_dataset)
-                            self._refresh_features_after_evalset(eval_dataset, user_name)
-            except Exception as ex:
-                print(f"Error in {e.kind} : {ex}")
-                self.errors.add(f"Error in {e.kind} : {str(ex)}")
-                match e.kind:
-                    case "create_project":
-                        self.status = "error"
-                    case "train_bert":
-                        bert_task = cast(LMComputing, e)
-                        self.db_manager.language_models_service.delete_model(
-                            self.name, bert_task.model_name
-                        )
-                    case "train_image":
-                        image_task = cast(LMComputing, e)
-                        self.db_manager.language_models_service.delete_model(
-                            self.name, image_task.model_name
-                        )
-                    case "train_ner":
-                        ner_task = cast(LMComputing, e)
-                        self.db_manager.language_models_service.delete_model(
-                            self.name, ner_task.model_name
-                        )
-            # clean the process from the list and the queue
-            finally:
-                self.clean_process(e)  # ty: ignore[invalid-argument-type]
-
-        # if there are predictions, add them
-        if len(add_predictions) > 0:
-            errors = self.features.add_predictions(add_predictions)
-            for err in errors:
-                self.errors.add(err)
 
     # def dump(self, with_files=True) -> None:
     #     """
