@@ -3703,7 +3703,7 @@ export function useGetCodebookMessages(projectSlug: string | null) {
  * Get messages
  */
 
-export function useGetMessages(kind: string, from_user: string | null) {
+export function useGetMessages(kind: 'system' | 'project' | 'user', from_user: string | null) {
   const [fetchTrigger, setFetchTrigger] = useState<boolean>(false);
 
   const getMessages = useAsyncMemo(async () => {

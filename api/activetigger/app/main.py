@@ -47,6 +47,7 @@ from activetigger.app.routers import (
 )
 from activetigger.config import config
 from activetigger.datamodels import (
+    ErrorDetailModel,
     ServerStateModel,
     TableOutModel,
     TokenModel,
@@ -156,12 +157,15 @@ app.mount(
 
 # error statuses any authenticated route can answer, documented in the OpenAPI schema
 COMMON_ERROR_RESPONSES: dict[int | str, dict] = {
-    400: {"description": "Invalid request"},
-    401: {"description": "Not authenticated"},
-    403: {"description": "Not enough rights"},
-    404: {"description": "Resource not found"},
-    409: {"description": "Resource already exists"},
-    500: {"description": "Internal server error"},
+    status: {"description": description, "model": ErrorDetailModel}
+    for status, description in {
+        400: "Invalid request",
+        401: "Not authenticated",
+        403: "Not enough rights",
+        404: "Resource not found",
+        409: "Resource already exists",
+        500: "Internal server error",
+    }.items()
 }
 
 # add routers

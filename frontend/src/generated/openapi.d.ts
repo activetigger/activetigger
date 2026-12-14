@@ -3389,6 +3389,14 @@ export interface components {
       entropy: number;
     };
     /**
+     * ErrorDetailModel
+     * @description Body of an error response
+     */
+    ErrorDetailModel: {
+      /** Detail */
+      detail: string;
+    };
+    /**
      * EvalSetDataModel
      * @description Add an eval/test set to a text project.
      *     sent beforehand through the chunked-upload protocol
@@ -5563,42 +5571,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -5625,42 +5645,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -5689,42 +5721,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -5751,42 +5795,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -5817,35 +5873,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -5861,7 +5927,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -5890,35 +5958,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -5934,7 +6012,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -5965,35 +6045,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6009,7 +6099,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6038,35 +6130,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6082,7 +6184,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6113,35 +6217,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6157,7 +6271,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6184,42 +6300,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6250,35 +6378,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6294,7 +6432,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6323,35 +6463,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6367,7 +6517,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6400,35 +6552,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6444,7 +6606,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6473,35 +6637,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6517,7 +6691,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6548,35 +6724,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6592,7 +6778,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6621,35 +6809,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6665,7 +6863,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6696,35 +6896,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6740,7 +6950,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6769,35 +6981,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6813,7 +7035,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6842,35 +7066,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6886,7 +7120,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6915,35 +7151,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -6959,7 +7205,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -6990,35 +7238,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7034,7 +7292,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7067,35 +7327,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7111,7 +7381,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7140,35 +7412,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7184,7 +7466,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7213,35 +7497,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7257,7 +7551,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7286,35 +7582,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7330,7 +7636,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7359,35 +7667,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7403,7 +7721,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7433,35 +7753,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7477,7 +7807,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7513,35 +7845,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7557,7 +7899,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7584,42 +7928,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7651,35 +8007,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7695,7 +8061,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7724,35 +8092,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7768,7 +8146,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7798,35 +8178,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7842,7 +8232,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7872,35 +8264,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7916,7 +8318,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -7949,35 +8353,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -7993,7 +8407,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8026,35 +8442,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8070,7 +8496,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8103,35 +8531,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8147,7 +8585,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8180,35 +8620,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8224,7 +8674,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8254,35 +8706,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8298,7 +8760,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8331,35 +8795,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8375,7 +8849,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8408,35 +8884,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8452,7 +8938,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8485,35 +8973,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8529,7 +9027,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8562,35 +9062,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8606,7 +9116,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8637,35 +9149,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8681,7 +9203,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8714,35 +9238,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8758,7 +9292,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8793,35 +9329,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8837,7 +9383,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8869,35 +9417,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8913,7 +9471,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -8946,35 +9506,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -8990,7 +9560,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9020,35 +9592,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9064,7 +9646,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9097,35 +9681,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9141,7 +9735,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9172,35 +9768,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9216,7 +9822,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9246,35 +9854,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9290,7 +9908,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9322,35 +9942,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9366,7 +9996,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9401,35 +10033,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9445,7 +10087,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9478,35 +10122,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9522,7 +10176,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9552,35 +10208,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9596,7 +10262,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9625,35 +10293,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9669,7 +10347,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9703,35 +10383,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9747,7 +10437,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9778,35 +10470,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9822,7 +10524,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9857,35 +10561,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9901,7 +10615,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -9931,35 +10647,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -9975,7 +10701,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10008,35 +10736,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10052,7 +10790,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10082,35 +10822,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10126,7 +10876,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10158,35 +10910,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10202,7 +10964,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10233,35 +10997,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10277,7 +11051,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10308,35 +11084,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10352,7 +11138,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10383,35 +11171,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10427,7 +11225,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10461,35 +11261,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10505,7 +11315,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10535,35 +11347,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10579,7 +11401,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10609,35 +11433,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10653,7 +11487,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10685,35 +11521,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10729,7 +11575,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10763,35 +11611,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10807,7 +11665,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10837,35 +11697,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10881,7 +11751,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10911,35 +11783,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -10955,7 +11837,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -10985,35 +11869,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11029,7 +11923,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11059,35 +11955,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11103,7 +12009,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11136,35 +12044,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11180,7 +12098,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11211,35 +12131,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11255,7 +12185,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11285,35 +12217,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11329,7 +12271,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11360,35 +12304,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11404,7 +12358,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11434,35 +12390,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11478,7 +12444,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11509,35 +12477,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11553,7 +12531,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11591,35 +12571,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11635,7 +12625,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11670,35 +12662,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11714,7 +12716,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11747,35 +12751,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11791,7 +12805,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11821,35 +12837,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11865,7 +12891,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11896,35 +12924,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -11940,7 +12978,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -11973,35 +13013,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12017,7 +13067,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12047,35 +13099,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12091,7 +13153,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12124,35 +13188,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12168,7 +13242,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12198,35 +13274,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12242,7 +13328,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12273,35 +13361,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12317,7 +13415,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12348,35 +13448,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12392,7 +13502,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12419,42 +13531,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12485,35 +13609,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12529,7 +13663,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12562,35 +13698,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12606,7 +13752,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12635,35 +13783,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12679,7 +13837,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12712,35 +13872,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12756,7 +13926,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12787,35 +13959,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12831,7 +14013,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12864,35 +14048,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12908,7 +14102,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -12941,35 +14137,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -12985,7 +14191,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13014,35 +14222,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13058,7 +14276,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13087,35 +14307,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13131,7 +14361,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13164,35 +14396,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13208,7 +14450,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13238,35 +14482,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13282,7 +14536,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13313,35 +14569,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13357,7 +14623,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13390,35 +14658,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13434,7 +14712,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13464,35 +14744,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13508,7 +14798,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13538,35 +14830,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13582,7 +14884,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13612,35 +14916,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13656,7 +14970,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13686,35 +15002,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13730,7 +15056,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13760,35 +15088,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13804,7 +15142,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13836,35 +15176,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13880,7 +15230,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13911,35 +15263,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -13955,7 +15317,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -13982,42 +15346,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14046,35 +15422,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14090,7 +15476,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14119,35 +15507,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14163,7 +15561,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14190,42 +15590,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14254,35 +15666,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14298,7 +15720,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14325,42 +15749,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14389,35 +15825,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14433,7 +15879,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14462,35 +15910,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14506,7 +15964,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14537,35 +15997,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14581,7 +16051,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14610,35 +16082,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14654,7 +16136,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14684,35 +16168,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14728,7 +16222,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14758,35 +16254,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14802,7 +16308,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14833,35 +16341,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14877,7 +16395,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14912,35 +16432,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -14956,7 +16486,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -14985,35 +16517,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -15029,7 +16571,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15058,35 +16602,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -15102,7 +16656,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15135,35 +16691,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -15179,7 +16745,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15212,35 +16780,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -15256,7 +16834,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15283,42 +16863,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15385,42 +16977,54 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Internal server error */
       500: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15510,35 +17114,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -15554,7 +17168,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };
@@ -15616,35 +17232,45 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not authenticated */
       401: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Not enough rights */
       403: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource not found */
       404: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Resource already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -15660,7 +17286,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
       };
     };
   };

@@ -23,6 +23,14 @@ class TaskProgressState(TypedDict):
     progress_label: str | None
 
 
+class ErrorDetailModel(BaseModel):
+    """
+    Body of an error response
+    """
+
+    detail: str
+
+
 class ChangePasswordModel(BaseModel):
     """
     Model for changing password
