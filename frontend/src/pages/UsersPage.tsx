@@ -113,6 +113,58 @@ export const UsersPage: FC = () => {
           <div className="col-12 col-sm-10 col-md-8">
             <div className="explanations">Manage users and rights</div>
 
+            <div className="mt-3">
+              <span className="explanations">Project</span>
+              <Select
+                id="select-project"
+                options={projectOptions}
+                onChange={(selectedOption) => {
+                  setCurrentProjectSlug(selectedOption ? selectedOption.value : null);
+                }}
+                isClearable
+                placeholder="Select a project"
+              />
+              {/* <input
+                  className="form-control"
+                  type="text"
+                  onChange={(c) => {
+                    setCurrentProjectSlug(c.target.value);
+                  }}
+                  placeholder="Write a project handle"
+                /> */}
+              <div>
+                {authUsers ? (
+                  <table className="table-auth">
+                    <tbody>
+                      <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Delete</th>
+                      </tr>
+                      {Object.entries(authUsers).map(([user, auth]) => (
+                        <tr key={user}>
+                          <td>{user}</td>
+                          <td>{auth}</td>
+                          <td>
+                            <button
+                              className="btn btn p-0"
+                              onClick={() => {
+                                deleteUserAuth(user);
+                              }}
+                            >
+                              <MdOutlineDeleteOutline />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <span></span>
+                )}
+              </div>
+            </div>
+
             <span className="explanations">User</span>
             <div className="d-flex align-items-center">
               {accessToList ? (
@@ -213,57 +265,6 @@ export const UsersPage: FC = () => {
                 </form>
               </Modal.Body>
             </Modal>
-            <div className="mt-3">
-              <span className="explanations">Project</span>
-              <Select
-                id="select-project"
-                options={projectOptions}
-                onChange={(selectedOption) => {
-                  setCurrentProjectSlug(selectedOption ? selectedOption.value : null);
-                }}
-                isClearable
-                placeholder="Select a project"
-              />
-              {/* <input
-                  className="form-control"
-                  type="text"
-                  onChange={(c) => {
-                    setCurrentProjectSlug(c.target.value);
-                  }}
-                  placeholder="Write a project handle"
-                /> */}
-              <div>
-                {authUsers ? (
-                  <table className="table-auth">
-                    <tbody>
-                      <tr>
-                        <th>User</th>
-                        <th>Role</th>
-                        <th>Delete</th>
-                      </tr>
-                      {Object.entries(authUsers).map(([user, auth]) => (
-                        <tr key={user}>
-                          <td>{user}</td>
-                          <td>{auth}</td>
-                          <td>
-                            <button
-                              className="btn btn p-0"
-                              onClick={() => {
-                                deleteUserAuth(user);
-                              }}
-                            >
-                              <MdOutlineDeleteOutline />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <span></span>
-                )}
-              </div>
-            </div>
 
             <div className="alert alert-light d-flex justify-content-between align-items-center mt-3 gap-2">
               <span>
