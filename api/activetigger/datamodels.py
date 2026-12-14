@@ -108,6 +108,9 @@ class ProjectModel(ProjectBaseModel):
 
     project_slug: str
     all_columns: list[str] | None = None
+    # image projects created with a metadata table: what could not be matched
+    n_images_without_metadata: int | None = None
+    n_metadata_rows_without_image: int | None = None
 
 
 class AnnotationsDataModel(BaseModel):

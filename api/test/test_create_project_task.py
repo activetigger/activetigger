@@ -72,6 +72,7 @@ def test_image_project_without_metadata(tmp_path: Path):
     assert len(test) == 2 and all("eval_test" in p for p in test["text"])
     assert not set(test.index) & set(train.index)
     assert result["import_trainset_path"] is None
+    assert project["n_images_without_metadata"] is None
     assert not tmp_path.joinpath("images.zip").exists()
 
 
@@ -97,6 +98,9 @@ def test_image_project_metadata_context_labels_split(tmp_path: Path):
     project = result["project"]
     assert (project["n_train"], project["n_test"], project["n_valid"]) == (3, 1, 1)
     assert project["cols_context"] == ["dataset_source"]
+    # img5 has no row, ghost.png has no image
+    assert project["n_images_without_metadata"] == 1
+    assert project["n_metadata_rows_without_image"] == 1
     assert sorted(train["id_external"]) == ["img0", "img1", "img2"]
     assert train.loc["img1", "dataset_source"] == "b"
     labels = pd.read_parquet(result["import_trainset_path"])

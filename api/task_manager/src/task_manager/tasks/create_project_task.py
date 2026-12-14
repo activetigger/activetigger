@@ -198,10 +198,13 @@ def export_import_labels(
     return path_train, path_valid, path_test
 
 
-def merge_image_metadata(content: pd.DataFrame, params: ProjectBaseModel) -> pd.DataFrame:
+def merge_image_metadata(
+    content: pd.DataFrame, params: ProjectBaseModel
+) -> tuple[pd.DataFrame, int, int]:
     """
     Join the metadata table to the images, matched on the file name
     (with or without extension); images without a row are kept
+    Return the content, the images without a row and the rows without an image
     """
     if params.dir is None or params.metadata_filename is None:
         raise Exception("No metadata file for the project")
@@ -237,10 +240,12 @@ def merge_image_metadata(content: pd.DataFrame, params: ProjectBaseModel) -> pd.
             f"{len(duplicated)} image(s) match several rows of the metadata file "
             f"(e.g. {', '.join(duplicated[:5])})"
         )
+    n_images_without_metadata = len(known) - len(metadata)
+    n_rows_without_image = n_rows - len(metadata)
     print(
         f"Metadata: {len(metadata)} images matched, "
-        f"{len(known) - len(metadata)} images without metadata, "
-        f"{n_rows - len(metadata)} rows without image",
+        f"{n_images_without_metadata} images without metadata, "
+        f"{n_rows_without_image} rows without image",
         flush=True,
     )
 
@@ -261,7 +266,7 @@ def merge_image_metadata(content: pd.DataFrame, params: ProjectBaseModel) -> pd.
             except Exception:
                 pass
         content[col] = content[col].map(lambda x: None if pd.isna(x) else str(x))
-    return content
+    return content, n_images_without_metadata, n_rows_without_image
 
 
 # Task definition using the auto callback generic parent task class
@@ -508,8 +513,12 @@ class CreateProjectTask(ActiveTiggerTask):
 
         # optional metadata table (context, labels, stratification, split)
         if params.metadata_filename:
-            content = merge_image_metadata(content, params)
+            content, n_images_without_metadata, n_rows_without_image = merge_image_metadata(
+                content, params
+            )
         else:
+            n_images_without_metadata = None
+            n_rows_without_image = None
             params.cols_context = []
             params.cols_label = []
             params.cols_stratify = []
@@ -580,7 +589,11 @@ class CreateProjectTask(ActiveTiggerTask):
         params.col_id = "id"
         params.n_total = n_total
         project_to_create = ProjectModel(
-            project_slug=props.project_slug, all_columns=all_columns, **params.model_dump()
+            project_slug=props.project_slug,
+            all_columns=all_columns,
+            n_images_without_metadata=n_images_without_metadata,
+            n_metadata_rows_without_image=n_rows_without_image,
+            **params.model_dump(),
         )
 
         # delete the uploaded files
