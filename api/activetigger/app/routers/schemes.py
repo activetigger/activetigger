@@ -35,10 +35,13 @@ def rename_label(
     test_rights(ProjectAction.UPDATE, current_user.username, project.project_slug)
 
     try:
-        project.schemes.rename_label(former_label, new_label, scheme, current_user.username)
+        n_annotations = project.schemes.rename_label(
+            former_label, new_label, scheme, current_user.username
+        )
         get_orchestrator().log_action(
             current_user.username,
-            f"RENAME LABEL: scheme:{scheme} before:{former_label} after:{new_label}",
+            f"RENAME LABEL: scheme:{scheme} before:{former_label} after:{new_label} "
+            f"annotations:{n_annotations}",
             project.name,
         )
         return None

@@ -1,14 +1,16 @@
 import datetime
+import json
 from datetime import timezone
 from typing import Any, TypedDict
 
-from sqlalchemy import and_, case, delete, func, select, update
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.orm import Session as SessionType
 from sqlalchemy.orm import sessionmaker
 
 from activetigger.datamodels import AnnotationModel, FeatureDescriptionModelOut
 from activetigger.db import DBAlreadyExists, DBException
 from activetigger.db.models import (
+    NOT_RENAME,
     Annotations,
     Auths,
     Features,
@@ -530,6 +532,7 @@ class ProjectsService:
                     scheme_name=scheme,
                     dataset=dataset,
                 )
+                .where(NOT_RENAME)
                 .order_by(Annotations.time.desc())
                 .limit(limit)
                 .distinct()
@@ -582,31 +585,130 @@ class ProjectsService:
                 delete(Annotations).filter_by(project_slug=project_slug, dataset=dataset)
             )
 
-    def rename_label(self, project_slug: str, scheme: str, former_label: str, new_label: str):
+    @staticmethod
+    def _rename_in_annotation(
+        annotation: str | None, kind: str, former_label: str, new_label: str
+    ) -> str | None:
         """
-        Rename a label in the database
-        - get all annotations with the former label and update them with the new label
-        - update the scheme labels
+        Annotation with the label renamed, None if it does not carry the former label
+        """
+        if annotation is None:
+            return None
+        if kind == "multilabel":
+            labels = annotation.split("|")
+            if former_label not in labels:
+                return None
+            # dict.fromkeys: no duplicate when the new label is already there
+            renamed = dict.fromkeys(new_label if i == former_label else i for i in labels)
+            return "|".join(renamed)
+        if kind == "span":
+            try:
+                spans = json.loads(annotation)
+            except json.JSONDecodeError:
+                return None
+            if not isinstance(spans, list):
+                return None
+            found = False
+            for span in spans:
+                if isinstance(span, dict) and span.get("tag") == former_label:
+                    span["tag"] = new_label
+                    found = True
+            # same compact form as the one sent by the interface
+            return json.dumps(spans, ensure_ascii=False, separators=(",", ":")) if found else None
+        return new_label if annotation == former_label else None
+
+    def rename_label(
+        self,
+        project_slug: str,
+        scheme: str,
+        former_label: str,
+        new_label: str,
+        kind: str = "multiclass",
+    ) -> int:
+        """
+        Rename a label without modifying existing rows: push a new annotation
+        (selection="rename") for every user whose latest annotation on an
+        element carries the former label (inside the annotation for multilabel
+        and span schemes). The current winner stays the winner.
+        Returns the number of annotations renamed.
         """
         with self.Session.begin() as session:
-            # update annotations
-            _ = session.execute(
-                update(Annotations)
-                .filter_by(project_slug=project_slug, scheme_name=scheme, annotation=former_label)
-                .values(
-                    annotation=new_label,
-                    comment=case(
-                        # If comment exists, append the rename info
-                        (
-                            Annotations.comment.isnot(None),
-                            Annotations.comment
-                            + f" | Renamed from '{former_label}' to '{new_label}'",
-                        ),
-                        # If no comment, create new one
-                        else_=f"Renamed from '{former_label}' to '{new_label}'",
+            # latest annotation of each user on each element
+            latest = (
+                select(
+                    Annotations.dataset,
+                    Annotations.element_id,
+                    Annotations.user_name,
+                    func.max(Annotations.time).label("time"),
+                )
+                .filter_by(project_slug=project_slug, scheme_name=scheme)
+                .group_by(Annotations.dataset, Annotations.element_id, Annotations.user_name)
+                .subquery()
+            )
+            rows = session.execute(
+                select(
+                    Annotations.id,
+                    Annotations.dataset,
+                    Annotations.element_id,
+                    Annotations.user_name,
+                    Annotations.annotation,
+                    Annotations.comment,
+                    Annotations.time,
+                )
+                .join(
+                    latest,
+                    and_(
+                        Annotations.project_slug == project_slug,
+                        Annotations.scheme_name == scheme,
+                        Annotations.dataset == latest.c.dataset,
+                        Annotations.element_id == latest.c.element_id,
+                        Annotations.user_name == latest.c.user_name,
+                        Annotations.time == latest.c.time,
                     ),
                 )
-            )
+                .order_by(Annotations.time, Annotations.id)
+            ).all()
+
+            # rows are in chronological order: on equal times the last inserted wins
+            per_element: dict[tuple[str, str], dict[str, Any]] = {}
+            for row in rows:
+                users = per_element.setdefault((row.dataset, row.element_id), {})
+                users.pop(row.user_name, None)
+                users[row.user_name] = row
+
+            now = datetime.datetime.now(timezone.utc)
+            # the current winner is pushed last and slightly later so it stays the winner
+            now_winner = now + datetime.timedelta(microseconds=1)
+            n = 0
+            for (dataset, element_id), users in per_element.items():
+                ordered = list(users.values())
+                winner = ordered[-1]
+                renamed = {
+                    r.id: self._rename_in_annotation(r.annotation, kind, former_label, new_label)
+                    for r in ordered
+                }
+                to_push = [r for r in ordered if renamed[r.id] is not None]
+                if not to_push:
+                    continue
+                n += len(to_push)
+                # winner without the label: pushed again unchanged to stay the winner
+                if renamed[winner.id] is None:
+                    to_push.append(winner)
+                for r in to_push:
+                    session.add(
+                        Annotations(
+                            time=now_winner if r is winner else now,
+                            dataset=dataset,
+                            user_name=r.user_name,
+                            project_slug=project_slug,
+                            element_id=element_id,
+                            scheme_name=scheme,
+                            annotation=renamed[r.id] or r.annotation,
+                            comment=r.comment,
+                            selection="rename",
+                        )
+                    )
+            return n
 
     def add_annotations(
         self,

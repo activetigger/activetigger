@@ -352,26 +352,31 @@ class Schemes:
             selection="disagreement",
         )
 
-    def rename_label(self, former_label: str, new_label: str, scheme: str, username: str) -> None:
+    def rename_label(self, former_label: str, new_label: str, scheme: str, username: str) -> int:
         """
-        Convert tags from a specific label to another
+        Rename a label: push new annotations with the new label (see db rename_label)
+        Returns the number of annotations pushed
         """
         available = self.available()
         if scheme not in available:
             raise NotFoundError("Scheme doesn't exist")
         if not self.exists_label(scheme, former_label):
             raise NotFoundError(f"Label {former_label} doesn't exist")
+        if former_label == new_label:
+            return 0
         # test if the new label exist, either create it
         if not self.exists_label(scheme, new_label):
             self.add_label(new_label, scheme, username)
 
-        # convert the tags in the database (add new tag and delete old one)
-        self.db_manager.projects_service.rename_label(
+        n_annotations = self.db_manager.projects_service.rename_label(
             project_slug=self.project_slug,
             scheme=scheme,
             former_label=former_label,
             new_label=new_label,
+            kind=available[scheme].kind,
         )
+        # the cached view still carries the former label
+        self.cache.content.pop(scheme, None)
 
         # update the scheme (no need to add empty annotation in the database)
         labels = available[scheme].labels
@@ -379,6 +384,7 @@ class Schemes:
         if new_label not in labels:
             labels.append(new_label)
         self.update_scheme(scheme, labels)
+        return n_annotations
 
     def get_total(self, dataset: str = "train") -> int:
         """

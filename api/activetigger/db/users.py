@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from activetigger.datamodels import AnnotationModel, UserModel
 from activetigger.db import DBException
-from activetigger.db.models import Annotations, Auths, Logs, Projects, Users
+from activetigger.db.models import NOT_RENAME, Annotations, Auths, Logs, Projects, Users
 
 
 class UsersService:
@@ -138,6 +138,7 @@ class UsersService:
                 .where(
                     Annotations.user_name == username,
                     Annotations.annotation.is_not(None),
+                    NOT_RENAME,
                 )
             ).scalar_one()
             return int(count)
@@ -149,7 +150,7 @@ class UsersService:
         with self.SessionMaker() as session:
             rows = session.execute(
                 select(Annotations.time)
-                .where(Annotations.user_name == username)
+                .where(Annotations.user_name == username, NOT_RENAME)
                 .order_by(Annotations.time.desc())
                 .limit(limit)
             ).all()
@@ -202,7 +203,7 @@ class UsersService:
                     .over(partition_by=Annotations.user_name, order_by=Annotations.time.desc())
                     .label("rnk"),
                 )
-                .where(Annotations.project_slug == project_slug)
+                .where(Annotations.project_slug == project_slug, NOT_RENAME)
                 .subquery()
             )
 
