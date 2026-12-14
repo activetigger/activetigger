@@ -8,13 +8,17 @@ import { DataType } from '../components/forms/ProjectCreationForm';
 
 /**
  * flattenCell
- * keeps scalar values (string, number, bigint, date...) as they are, and
- * serializes nested ones (lists, structs) to a JSON string so a column always
- * holds one value per row whatever the type of its content
+ * keeps scalar values (string, number, bigint...) as they are, and serializes
+ * dates and nested ones (lists, structs) to a string so a column always holds
+ * one renderable value per row whatever the type of its content
  */
 function flattenCell(value: unknown): unknown {
-  if (value === null || typeof value !== 'object' || value instanceof Date) {
+  if (value === null || typeof value !== 'object') {
     return value;
+  }
+  // a Date object can't be rendered by React (error #31)
+  if (value instanceof Date) {
+    return isNaN(value.getTime()) ? '' : value.toISOString();
   }
   try {
     return JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
