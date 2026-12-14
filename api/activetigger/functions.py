@@ -877,6 +877,17 @@ def dichotomize(
     return df, new_scheme_labels
 
 
+def has_model_label(annotations: pd.Series, labels: list[str], multilabel: bool) -> pd.Series:
+    """
+    Rows whose gold label is known by the model (drops excluded / too rare labels).
+    """
+    if not multilabel:
+        return annotations.isin(labels)
+    return annotations.apply(
+        lambda a: isinstance(a, str) and any(part in labels for part in a.split("|"))
+    ).astype(bool)
+
+
 def annotations_to_matrix(annotations: pd.Series, labels: list[str]) -> np.ndarray:
     """
     Convert a series of pipe-separated annotations to a binary matrix.

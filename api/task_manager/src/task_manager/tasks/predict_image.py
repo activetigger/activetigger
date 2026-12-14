@@ -18,6 +18,7 @@ from activetigger.functions import (
     get_device,
     get_metrics_multiclass,
     get_metrics_multilabel,
+    has_model_label,
     logits_to_probs,
     release_device_memory,
 )
@@ -323,7 +324,10 @@ class PredictImage:
         if self.df is None or self.statistics is None:
             raise ValueError("df + statistics required")
         metrics: dict[str, MLStatisticsModel] = {}
-        filter_label = pred["GS-label"].notna()
+        # only elements with a label the model was trained on
+        filter_label = has_model_label(
+            pred["GS-label"], list(id2label.values()), self.training_kind == "multilabel"
+        )
         for dataset in self.statistics:
             filter_dataset = pred[self.col_datasets] == dataset
             f = filter_label & filter_dataset

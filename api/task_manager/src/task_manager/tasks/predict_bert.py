@@ -21,6 +21,7 @@ from activetigger.functions import (
     get_device,
     get_metrics_multiclass,
     get_metrics_multilabel,
+    has_model_label,
     logits_to_probs,
     release_device_memory,
 )
@@ -309,7 +310,10 @@ class PredictBertMultiClass:
         # compute statistics
         metrics: dict[str, MLStatisticsModel] = {}
 
-        filter_label = pred["GS-label"].notna()  # only non null values
+        # only elements with a label the model was trained on
+        filter_label = has_model_label(
+            pred["GS-label"], list(id2label.values()), self.training_kind == "multilabel"
+        )
 
         # compute the statistics per dataset
         for dataset in self.statistics:
@@ -340,8 +344,9 @@ class PredictBertMultiClass:
             self.path.joinpath("training_data.parquet"), columns=[]
         ).index
         filter_oos = (
-            ~pred.index.isin(index_training_data) & filter_label & pred[self.col_datasets]
-            == "train"
+            ~pred.index.isin(index_training_data)
+            & filter_label
+            & (pred[self.col_datasets] == "train")
         )
         if filter_oos.sum() > 10:
             if self.training_kind == "multiclass":
