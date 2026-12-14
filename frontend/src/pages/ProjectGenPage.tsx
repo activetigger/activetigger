@@ -218,6 +218,24 @@ export const GenPage: FC = () => {
           </button>
         </ModelsPillDisplay>
 
+        {/* visible from every tab while a generation is running */}
+        {isGenerating && (
+          <div className="card mt-3 border-primary">
+            <div className="card-body">
+              <h5 className="card-title">Run {training?.pipeline_name} on the dataset</h5>
+              <div className="d-flex align-items-center gap-3">
+                <PulseLoader />
+                <span>
+                  Generating with <b>{training?.pipeline_name}</b> — progress{' '}
+                  {Math.round(readProgress(training?.progress).value ?? 0)}%
+                </span>
+                <button className="btn btn-danger" onClick={() => stopProcesses('generation')}>
+                  Stop
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <Tabs id="generation-panel" className="mt-3" defaultActiveKey="pipelines">
           <Tab eventKey="pipelines" title="Create & sandbox">
             {currentPipeline ? (
@@ -313,19 +331,7 @@ export const GenPage: FC = () => {
                 <div className="card-body">
                   <h5 className="card-title">Run {currentPipeline.name} on the dataset</h5>
                   {isGenerating ? (
-                    <div className="d-flex align-items-center gap-3">
-                      <PulseLoader />
-                      <span>
-                        Generating with <b>{training?.pipeline_name}</b> — progress{' '}
-                        {Math.round(readProgress(training?.progress).value ?? 0)}%
-                      </span>
-                      <button
-                        className="btn btn-danger"
-                        onClick={() => stopProcesses('generation')}
-                      >
-                        Stop
-                      </button>
-                    </div>
+                    <em className="text-muted">A generation is already running (see above)</em>
                   ) : (
                     <div className="d-flex align-items-end gap-2 flex-wrap">
                       <div>
