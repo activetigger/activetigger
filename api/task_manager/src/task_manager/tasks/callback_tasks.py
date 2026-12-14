@@ -98,6 +98,20 @@ class SuccessCallbackTask(Task):
 celery_app.register_task(SuccessCallbackTask())
 
 
+def _message_from_traceback(traceback: str | None, max_length: int = 1000) -> str | None:
+    """
+    Final exception message of a traceback (what follows the last frame)
+    """
+    if not traceback:
+        return None
+    lines = traceback.strip().splitlines()
+    frames = [i for i, line in enumerate(lines) if line.startswith("  File ")]
+    start = frames[-1] + 1 if frames else 0
+    while start < len(lines) and lines[start].startswith(" "):
+        start += 1
+    return "\n".join(lines[start:])[:max_length] or None
+
+
 class FailureCallbackTask(Task):
     name = "failure_callback"
     queue = QueueName.CPU
@@ -113,9 +127,14 @@ class FailureCallbackTask(Task):
     ):
         # single-arg errback style: dispatched as a task, receives ONLY the
         # id of the failed task — the exception is not passed, fetch it
-        exc = AsyncResult(failed_task_id, app=celery_app).result
+        result = AsyncResult(failed_task_id, app=celery_app)
+        exc = result.result
+        message = str(exc)
+        # exceptions the backend cannot rebuild (e.g. pydantic) lose their message
+        if message.startswith("<class "):
+            message = _message_from_traceback(result.traceback) or message
         report = TaskFailureReportForCallback(
-            exception=str(exc), exception_type=type(exc).__name__, task_name=task_name
+            exception=message, exception_type=type(exc).__name__, task_name=task_name
         )
         try:
             payload = FailureCallbackPayload(

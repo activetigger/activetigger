@@ -9,7 +9,7 @@ import {
   usePostprocessSteps,
 } from '../../core/api';
 import { useNotifications } from '../../core/notifications';
-import { GenPipelineCreate, GenerationParams, PostprocessStep } from '../../types';
+import { GenPipeline, GenPipelineCreate, GenerationParams, PostprocessStep } from '../../types';
 import { AddCredentials } from './AddCredentials';
 
 // JSON schema of a step's parameters, as served by /generate/postprocess/steps
@@ -156,15 +156,16 @@ export const StepsEditor: FC<{
 
 /**
  * Create a new generative pipeline: model (credentials + slug + parameters),
- * prompt template, post-treatment steps.
+ * prompt template, post-treatment steps. `initial` prefills from an existing pipeline.
  */
 export const GenPipelineForm: FC<{
   projectSlug: string;
   schemes: { name: string; kind: string }[];
   contextColumns: string[];
+  initial?: GenPipeline;
   onCreated: () => void;
   cancel: () => void;
-}> = ({ projectSlug, schemes, contextColumns, onCreated, cancel }) => {
+}> = ({ projectSlug, schemes, contextColumns, initial, onCreated, cancel }) => {
   const { notify } = useNotifications();
   const { createGenPipeline } = useCreateGenPipeline(projectSlug);
   const { postprocessSteps } = usePostprocessSteps();
@@ -173,20 +174,38 @@ export const GenPipelineForm: FC<{
   const { genCredentials } = useGenCredentials(credentialsRefresh);
   const [showAddCredentials, setShowAddCredentials] = useState(false);
 
-  const [name, setName] = useState('');
-  const [schemeName, setSchemeName] = useState<string>('');
-  const [credentialsId, setCredentialsId] = useState<number | null>(null);
-  const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [modelSlug, setModelSlug] = useState('');
-  const [prompt, setPrompt] = useState('');
-  const [steps, setSteps] = useState<PostprocessStep[]>([
-    { name: 'strip', params: {} },
-    { name: 'exact_match', params: { ignore_case: true } },
-  ]);
-  const [parameters, setParameters] = useState<GenerationParams>({});
-  const [showAdvanced, setShowAdvanced] = useState(false);
-
   const multiclassSchemes = schemes.filter((s) => s.kind === 'multiclass');
+
+  const [name, setName] = useState(initial ? `${initial.name}_copy` : '');
+  const [schemeName, setSchemeName] = useState<string>(
+    multiclassSchemes.some((s) => s.name === initial?.scheme_name)
+      ? (initial?.scheme_name as string)
+      : '',
+  );
+  const [credentialsId, setCredentialsId] = useState<number | null>(
+    initial?.credentials_id ?? null,
+  );
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [modelSlug, setModelSlug] = useState(initial?.model_slug ?? '');
+  const [prompt, setPrompt] = useState(initial?.prompt ?? '');
+  const [steps, setSteps] = useState<PostprocessStep[]>(
+    initial?.postprocess ?? [
+      { name: 'strip', params: {} },
+      { name: 'exact_match', params: { ignore_case: true } },
+    ],
+  );
+  const [parameters, setParameters] = useState<GenerationParams>(initial?.parameters ?? {});
+  const [showAdvanced, setShowAdvanced] = useState(
+    ['top_p', 'presence_penalty', 'frequency_penalty'].some(
+      (k) => (initial?.parameters as Record<string, unknown> | undefined)?.[k] != null,
+    ),
+  );
+
+  // copied credentials may not be available to this user
+  useEffect(() => {
+    if (genCredentials && credentialsId !== null)
+      if (!genCredentials.some((c) => c.id === credentialsId)) setCredentialsId(null);
+  }, [genCredentials, credentialsId]);
 
   // fetch the models exposed by the selected credentials
   useEffect(() => {
@@ -319,7 +338,10 @@ export const GenPipelineForm: FC<{
             onChange={(e) => setModelSlug(e.target.value)}
           >
             <option value="">Select a model</option>
-            {availableModels.map((slug) => (
+            {(modelSlug && !availableModels.includes(modelSlug)
+              ? [modelSlug, ...availableModels]
+              : availableModels
+            ).map((slug) => (
               <option key={slug} value={slug}>
                 {slug}
               </option>

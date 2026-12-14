@@ -1,13 +1,14 @@
 import cx from 'classnames';
 import { Dispatch, FC, ReactNode, SetStateAction, useState } from 'react';
 import { Modal } from 'react-bootstrap';
-import { FaRegTrashAlt } from 'react-icons/fa';
+import { FaRegCopy, FaRegTrashAlt } from 'react-icons/fa';
 
 interface ModelsNameInput {
   modelNames: string[];
   currentModelName: string | null;
   setCurrentModelName: Dispatch<SetStateAction<string | null>>;
   deleteModelFunction?: (model_name: string) => Promise<boolean | null | undefined | void> | void;
+  duplicateModelFunction?: (model_name: string) => void;
   children?: ReactNode;
 }
 
@@ -16,6 +17,7 @@ export const ModelsPillDisplay: FC<ModelsNameInput> = ({
   currentModelName,
   setCurrentModelName,
   deleteModelFunction,
+  duplicateModelFunction,
   children,
 }) => {
   const [modelToDelete, setModelToDelete] = useState<string | null>(null);
@@ -30,6 +32,19 @@ export const ModelsPillDisplay: FC<ModelsNameInput> = ({
         >
           {name}
 
+          {duplicateModelFunction && (
+            <span
+              onClick={(e) => {
+                e.stopPropagation();
+                duplicateModelFunction(name);
+              }}
+              className="ms-2"
+              title="Duplicate and edit"
+            >
+              <FaRegCopy size={12} />
+            </span>
+          )}
+
           {deleteModelFunction && (
             <span
               onClick={(e) => {
@@ -37,6 +52,7 @@ export const ModelsPillDisplay: FC<ModelsNameInput> = ({
                 setModelToDelete(name);
               }}
               className="mx-2"
+              title="Delete"
             >
               <FaRegTrashAlt size={12} />
             </span>

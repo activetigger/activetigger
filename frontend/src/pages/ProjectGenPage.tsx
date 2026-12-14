@@ -83,6 +83,7 @@ export const GenPage: FC = () => {
   const { pipelines } = useGenPipelines(projectName, pipelinesRefresh);
   const [currentPipelineName, setCurrentPipelineName] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [pipelineToCopy, setPipelineToCopy] = useState<GenPipeline | undefined>(undefined);
   const { deleteGenPipeline } = useDeleteGenPipeline(projectName);
 
   // sandbox
@@ -180,13 +181,18 @@ export const GenPage: FC = () => {
           onHide={() => setShowCreateModal(false)}
         >
           <Modal.Header closeButton>
-            <Modal.Title>New generative pipeline</Modal.Title>
+            <Modal.Title>
+              {pipelineToCopy
+                ? `New pipeline from ${pipelineToCopy.name}`
+                : 'New generative pipeline'}
+            </Modal.Title>
           </Modal.Header>
           <Modal.Body>
             <GenPipelineForm
               projectSlug={projectName}
               schemes={schemes}
               contextColumns={currentProject?.params.cols_context || []}
+              initial={pipelineToCopy}
               onCreated={() => {
                 setShowCreateModal(false);
                 setPipelinesRefresh((k) => k + 1);
@@ -200,6 +206,10 @@ export const GenPage: FC = () => {
           modelNames={(pipelines || []).map((p) => p.name)}
           currentModelName={currentPipelineName}
           setCurrentModelName={setCurrentPipelineName}
+          duplicateModelFunction={(name) => {
+            setPipelineToCopy((pipelines || []).find((p) => p.name === name));
+            setShowCreateModal(true);
+          }}
           deleteModelFunction={async (name) => {
             const pipeline = (pipelines || []).find((p) => p.name === name);
             if (pipeline && (await deleteGenPipeline(pipeline.id))) {
@@ -210,7 +220,10 @@ export const GenPage: FC = () => {
           }}
         >
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setPipelineToCopy(undefined);
+              setShowCreateModal(true);
+            }}
             className="model-pill create-pill"
             id="create-new"
           >
