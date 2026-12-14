@@ -15,6 +15,7 @@ from activetigger.functions_image import (
     MAX_ZIP_BYTES,
     filter_readable_images,
     generate_thumbnail,
+    image_id_from_filename,
 )
 from celery.exceptions import TaskRevokedError
 
@@ -336,7 +337,10 @@ def add_evalset_image(
                 raise Exception(f"Label column '{col_label}' not in labels file")
 
             # match on filename stem (same convention as CreateProjectImagexp)
-            labels_df[col_id] = labels_df[col_id].astype(str).map(lambda s: Path(str(s)).stem)
+            known = set(df["id"])
+            labels_df[col_id] = (
+                labels_df[col_id].astype(str).map(lambda s: image_id_from_filename(s, known))
+            )
             cols = [col_id] + ([col_label] if col_label else [])
             labels_df = labels_df[cols].rename(columns={col_id: "id"})
             if col_label:

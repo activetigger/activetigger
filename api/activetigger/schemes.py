@@ -1,6 +1,6 @@
 import datetime
 from datetime import timezone
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Tuple
 
 import pandas as pd
@@ -25,6 +25,7 @@ from activetigger.db.manager import DatabaseManager
 from activetigger.db.projects import ProjectsService
 from activetigger.errors import AlreadyExistsError, InvalidInputError, NotFoundError
 from activetigger.functions import clean_regex, regex_contains
+from activetigger.functions_image import image_id_from_filename
 
 
 class SchemeCache:
@@ -847,7 +848,7 @@ class Schemes:
             # image ids are filename stems: unknown ids are reduced to their stem
             known = set(self.data.index["id_external"].astype(str))
             df[annotationsdata.col_id] = df[annotationsdata.col_id].map(
-                lambda s: s if s in known else PureWindowsPath(str(s)).stem
+                lambda s: image_id_from_filename(s, known)
             )
         ids = df[annotationsdata.col_id]
         if ids.duplicated().any():

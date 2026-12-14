@@ -198,6 +198,21 @@ def new_project(
                 shutil.rmtree(project_path, ignore_errors=True)
                 raise
             project.filename = target.name
+            # image projects: optional metadata table next to the archive
+            if project.kind == "image" and project.metadata_upload_id:
+                try:
+                    metadata = get_upload_staging().move_to(
+                        current_user.username,
+                        project.metadata_upload_id,
+                        project_path,
+                        _ALLOWED_DATA_EXTENSIONS,
+                    )
+                except Exception:
+                    shutil.rmtree(project_path, ignore_errors=True)
+                    raise
+                project.metadata_filename = metadata.name
+            else:
+                project.metadata_filename = None
 
         orchestrator.starting_project_creation(
             project=project,

@@ -4,7 +4,7 @@ import sys
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Callable, TypedDict
 
 import pandas as pd
 from activetigger.datamodels import ProjectBaseModel, ProjectModel
@@ -17,6 +17,7 @@ from activetigger.functions_image import (
     MAX_ZIP_BYTES,
     filter_readable_images,
     generate_thumbnail,
+    image_id_from_filename,
 )
 
 from task_manager.active_tigger_task import (
@@ -51,6 +52,216 @@ class CreateProjectTaskInputs(TaskInputs[str]):
     test_file: str
     features_file: str
     random_seed: int
+
+
+def read_table(file_path: Path) -> pd.DataFrame:
+    """
+    Load a csv, xlsx or parquet file
+    """
+    name = str(file_path).lower()
+    if name.endswith(".csv"):
+        try:
+            return pd.read_csv(
+                file_path, sep=None, low_memory=False, on_bad_lines="skip", engine="python"
+            )
+        except Exception:
+            return pd.read_csv(file_path, sep=None, on_bad_lines="skip", engine="python")
+    if name.endswith(".parquet"):
+        return pd.read_parquet(file_path)
+    if name.endswith(".xlsx"):
+        return pd.read_excel(file_path)
+    raise Exception("File format not supported (only csv, xlsx and parquet)")
+
+
+def split_datasets(
+    content: pd.DataFrame,
+    props: CreateProjectTaskInputs,
+    transform_eval: Callable[[pd.DataFrame, str], pd.DataFrame] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None]:
+    """
+    Draw and write the train/valid/test sets (text and image projects)
+    transform_eval is applied to an eval set before it is written
+    """
+    params = props.params
+    if params.dir is None:
+        raise Exception("No directory for the project")
+    directory = params.dir
+    seed = props.random_seed
+    params.test = False
+    params.valid = False
+    testset: pd.DataFrame | None = None
+    validset: pd.DataFrame | None = None
+    trainset: pd.DataFrame
+
+    def write_eval(df: pd.DataFrame, name: str) -> pd.DataFrame:
+        if transform_eval is not None:
+            df = transform_eval(df, name)
+        file = props.test_file if name == "test" else props.valid_file
+        df.to_parquet(directory.joinpath(file), index=True)
+        setattr(params, name, True)
+        return df
+
+    def stratified_sample(df: pd.DataFrame, n: int) -> pd.DataFrame:
+        df_grouped = df.groupby(params.cols_stratify, group_keys=False)
+        nb_elements_cat = round(n / len(df_grouped))
+        sampled_idx = df_grouped.apply(
+            lambda x: x.sample(min(len(x), nb_elements_cat), random_state=seed)
+        ).index.get_level_values(-1)
+        return df.loc[sampled_idx]
+
+    # Column-based split: rows are assigned by the value of col_split
+    # (only "train", "valid", "test" are honored — everything else is dropped).
+    if params.col_split:
+        split_values = content[params.col_split].astype(str).str.strip().str.lower()
+        trainset = content[split_values == "train"]
+        if len(trainset) == 0:
+            shutil.rmtree(directory)
+            raise Exception(
+                f"No rows with value 'train' in column "
+                f"'{params.col_split.removeprefix('dataset_')}'."
+            )
+        if (split_values == "test").any():
+            testset = write_eval(content[split_values == "test"], "test")
+            params.n_test = len(testset)
+        if (split_values == "valid").any():
+            validset = write_eval(content[split_values == "valid"], "valid")
+            params.n_valid = len(validset)
+        params.n_train = len(trainset)
+
+    else:
+        # valid/test sets are drawn together then separated
+        if params.n_test + params.n_valid != 0:
+            n_to_draw = params.n_test + params.n_valid
+            if len(params.cols_stratify) == 0 or not params.stratify_eval:
+                draw = content.sample(n_to_draw, random_state=seed)
+            else:
+                draw = stratified_sample(content, n_to_draw)
+            content = content.drop(draw.index)
+
+            if params.n_test > 0 and params.n_valid == 0:
+                testset = write_eval(draw, "test")
+            elif params.n_valid > 0 and params.n_test == 0:
+                validset = write_eval(draw, "valid")
+            else:
+                testset = draw.sample(params.n_test, random_state=seed)
+                validset = write_eval(draw.drop(index=testset.index), "valid")
+                testset = write_eval(testset, "test")
+
+        # train set: different strategies on the remaining elements
+        # no valid/test set and deterministic selection
+        if not params.random_selection and params.n_test == 0 and params.n_valid == 0:
+            trainset = content[0 : params.n_train]
+        # force the max of label from all label columns
+        elif params.force_label and len(params.cols_label) > 0:
+            f_notna = content[content[params.cols_label].notna().any(axis=1)]
+            f_na = content[content[params.cols_label].isna().all(axis=1)]
+            if len(f_notna) > params.n_train:
+                trainset = f_notna.sample(params.n_train, random_state=seed)
+            else:
+                n_train_random = params.n_train - len(f_notna)
+                trainset = pd.concat([f_notna, f_na.sample(n_train_random, random_state=seed)])
+        # stratification on the trainset
+        elif len(params.cols_stratify) > 0 and params.stratify_train:
+            trainset = stratified_sample(content, params.n_train)
+        # default: random selection
+        else:
+            trainset = content.sample(params.n_train, random_state=seed)
+
+    trainset[["id_external", "text"] + params.cols_context].to_parquet(
+        directory.joinpath(props.train_file), index=True
+    )
+    return trainset, validset, testset
+
+
+def export_import_labels(
+    props: CreateProjectTaskInputs,
+    trainset: pd.DataFrame,
+    validset: pd.DataFrame | None,
+    testset: pd.DataFrame | None,
+) -> tuple[Path | None, Path | None, Path | None]:
+    """
+    Write the labels to import as schemes (train, valid, test), read by the callback
+    """
+    params = props.params
+    if params.dir is None or len(params.cols_label) == 0:
+        return None, None, None
+    path_train = params.dir.joinpath("import_train.parquet")
+    trainset[params.cols_label].dropna(how="all").to_parquet(path_train, index=True)
+    path_valid = None
+    path_test = None
+    if testset is not None and not params.clear_test:
+        path_test = params.dir.joinpath("import_test.parquet")
+        testset[params.cols_label].dropna(how="all").to_parquet(path_test, index=True)
+    if validset is not None and not params.clear_valid:
+        path_valid = params.dir.joinpath("import_valid.parquet")
+        validset[params.cols_label].dropna(how="all").to_parquet(path_valid, index=True)
+    return path_train, path_valid, path_test
+
+
+def merge_image_metadata(content: pd.DataFrame, params: ProjectBaseModel) -> pd.DataFrame:
+    """
+    Join the metadata table to the images, matched on the file name
+    (with or without extension); images without a row are kept
+    """
+    if params.dir is None or params.metadata_filename is None:
+        raise Exception("No metadata file for the project")
+    path = params.dir.joinpath(params.metadata_filename)
+    if not path.exists():
+        raise Exception("Metadata file not found, problem when uploading")
+    metadata = read_table(path).dropna(how="all")
+    metadata.columns = [str(c) for c in metadata.columns]
+    if len(metadata.columns) == 0:
+        raise Exception("The metadata file is empty")
+
+    col_id = params.col_id or metadata.columns[0]
+    selected = params.cols_context + params.cols_label + params.cols_stratify
+    if params.col_split:
+        selected = selected + [params.col_split]
+    missing = [c for c in [col_id] + selected if c and c not in metadata.columns]
+    if missing:
+        raise Exception(f"Column(s) not found in the metadata file: {', '.join(missing)}")
+
+    known = set(content["id"])
+    ids = metadata[col_id].astype(str).map(lambda s: image_id_from_filename(s, known))
+    metadata.columns = ["dataset_" + c for c in metadata.columns]
+    metadata["id"] = ids
+    n_rows = len(metadata)
+    metadata = metadata[metadata["id"].isin(known)]
+    if len(metadata) == 0:
+        raise Exception(
+            f"No value of the column '{col_id}' of the metadata file matches an image file name"
+        )
+    duplicated = metadata["id"][metadata["id"].duplicated()].unique()
+    if len(duplicated) > 0:
+        raise Exception(
+            f"{len(duplicated)} image(s) match several rows of the metadata file "
+            f"(e.g. {', '.join(duplicated[:5])})"
+        )
+    print(
+        f"Metadata: {len(metadata)} images matched, "
+        f"{len(known) - len(metadata)} images without metadata, "
+        f"{n_rows - len(metadata)} rows without image",
+        flush=True,
+    )
+
+    # same internal dataset_ prefix as text projects
+    params.cols_context = ["dataset_" + c for c in params.cols_context if c]
+    params.cols_label = ["dataset_" + c for c in params.cols_label if c]
+    params.cols_stratify = ["dataset_" + c for c in params.cols_stratify if c]
+    if params.col_split:
+        params.col_split = "dataset_" + params.col_split
+
+    content = content.merge(metadata, on="id", how="left")
+    # numeric when possible, otherwise text (labels are always text)
+    for col in [c for c in metadata.columns if c != "id"]:
+        if col not in params.cols_label:
+            try:
+                content[col] = pd.to_numeric(content[col], errors="raise")
+                continue
+            except Exception:
+                pass
+        content[col] = content[col].map(lambda x: None if pd.isna(x) else str(x))
+    return content
 
 
 # Task definition using the auto callback generic parent task class
@@ -89,19 +300,7 @@ class CreateProjectTask(ActiveTiggerTask):
         if not file_path.exists():
             raise Exception("File not found, problem when uploading")
 
-        if str(file_path).endswith(".csv"):
-            try:
-                content = pd.read_csv(
-                    file_path, sep=None, low_memory=False, on_bad_lines="skip", engine="python"
-                )
-            except Exception:
-                content = pd.read_csv(file_path, sep=None, on_bad_lines="skip", engine="python")
-        elif str(file_path).endswith(".parquet"):
-            content = pd.read_parquet(file_path)
-        elif str(file_path).endswith(".xlsx"):
-            content = pd.read_excel(file_path)
-        else:
-            raise Exception("File format not supported (only csv, xlsx and parquet)")
+        content = read_table(file_path)
 
         # if no already processed
         if not processed_corpus:
@@ -190,132 +389,8 @@ class CreateProjectTask(ActiveTiggerTask):
         # save a complete copy of the dataset
         content.to_parquet(props.params.dir.joinpath(props.data_all), index=True)
 
-        # ------------------------
-        # End of the data cleaning
-        # ------------------------
-        # Step 2 : valid/test dataset : from the complete dataset + random/stratification
-        # if both, draw together valid / test set and then separage
-        rows_test = []
-        rows_valid = []
-        props.params.test = False
-        props.params.valid = False
-        testset: pd.DataFrame | None = None
-        validset: pd.DataFrame | None = None
-        trainset: pd.DataFrame | None = None
-
-        # Column-based split: rows are assigned by the value of col_split
-        # (only "train", "valid", "test" are honored — everything else is dropped).
-        if props.params.col_split:
-            split_values = content[props.params.col_split].astype(str).str.strip().str.lower()
-            trainset = content[split_values == "train"]
-            validset_candidate = content[split_values == "valid"]
-            testset_candidate = content[split_values == "test"]
-
-            if len(testset_candidate) > 0:
-                testset = testset_candidate
-                testset.to_parquet(props.params.dir.joinpath(props.test_file), index=True)
-                props.params.test = True
-                rows_test = list(testset.index)
-                props.params.n_test = len(testset)
-            if len(validset_candidate) > 0:
-                validset = validset_candidate
-                validset.to_parquet(props.params.dir.joinpath(props.valid_file), index=True)
-                props.params.valid = True
-                rows_valid = list(validset.index)
-                props.params.n_valid = len(validset)
-            props.params.n_train = len(trainset)
-            if len(trainset) == 0:
-                shutil.rmtree(props.params.dir)
-                raise Exception(
-                    f"No rows with value 'train' in column "
-                    f"'{props.params.col_split.removeprefix('dataset_')}'."
-                )
-            trainset[["id_external", "text"] + props.params.cols_context].to_parquet(
-                props.params.dir.joinpath(props.train_file), index=True
-            )
-
-        # case there is a test or valid set, common draw
-        elif props.params.n_test + props.params.n_valid != 0:
-            n_to_draw = props.params.n_test + props.params.n_valid
-            # manage stratification
-            if len(props.params.cols_stratify) == 0 or not props.params.stratify_eval:
-                draw = content.sample(n_to_draw, random_state=props.random_seed)
-            else:
-                df_grouped = content.groupby(props.params.cols_stratify, group_keys=False)
-                nb_cat = len(df_grouped)
-                nb_elements_cat = round(n_to_draw / nb_cat)
-                sampled_idx = df_grouped.apply(
-                    lambda x: x.sample(min(len(x), nb_elements_cat), random_state=props.random_seed)
-                ).index.get_level_values(-1)
-                draw = content.loc[sampled_idx]
-
-            # divide between test and valid
-            if props.params.n_test > 0 and props.params.n_valid == 0:
-                testset = draw
-                testset.to_parquet(props.params.dir.joinpath(props.test_file), index=True)
-                props.params.test = True
-                rows_test = list(testset.index)
-            elif props.params.n_valid > 0 and props.params.n_test == 0:
-                validset = draw
-                validset.to_parquet(props.params.dir.joinpath(props.valid_file), index=True)
-                props.params.valid = True
-                rows_valid = list(validset.index)
-            else:
-                testset = draw.sample(props.params.n_test, random_state=props.random_seed)
-                validset = draw.drop(index=testset.index)
-                validset.to_parquet(props.params.dir.joinpath(props.valid_file), index=True)
-                testset.to_parquet(props.params.dir.joinpath(props.test_file), index=True)
-                props.params.test = True
-                props.params.valid = True
-                rows_valid = list(validset.index)
-                rows_test = list(testset.index)
-
-        # Step 3 : train dataset / different strategies
-        # Skipped when col_split is set — train rows were already chosen by the column.
-        if not props.params.col_split:
-            # remove test rows
-            content = content.drop(rows_test)
-            content = content.drop(rows_valid)
-
-            # case where there is no valid/test set and the selection is deterministic
-            if (
-                not props.params.random_selection
-                and props.params.n_test == 0
-                and props.params.n_valid == 0
-            ):
-                trainset = content[0 : props.params.n_train]
-            # case to force the max of label from all label columns
-            elif props.params.force_label and len(props.params.cols_label) > 0:
-                f_notna = content[content[props.params.cols_label].notna().any(axis=1)]
-                f_na = content[content[props.params.cols_label].isna().all(axis=1)]
-                # different case regarding the number of labels
-                if len(f_notna) > props.params.n_train:
-                    trainset = f_notna.sample(props.params.n_train, random_state=props.random_seed)
-                else:
-                    n_train_random = props.params.n_train - len(f_notna)
-                    trainset = pd.concat(
-                        [
-                            f_notna,
-                            f_na.sample(n_train_random, random_state=props.random_seed),
-                        ]
-                    )
-            # case there is stratification on the trainset
-            elif len(props.params.cols_stratify) > 0 and props.params.stratify_train:
-                df_grouped = content.groupby(props.params.cols_stratify, group_keys=False)
-                nb_cat = len(df_grouped)
-                nb_elements_cat = round(props.params.n_train / nb_cat)
-                sampled_idx = df_grouped.apply(
-                    lambda x: x.sample(min(len(x), nb_elements_cat), random_state=props.random_seed)
-                ).index.get_level_values(-1)
-                trainset = content.loc[sampled_idx]
-            # default with random selection in the remaining elements
-            else:
-                trainset = content.sample(props.params.n_train, random_state=props.random_seed)
-
-            # write the trainset
-            trainset[["id_external", "text"] + props.params.cols_context].to_parquet(
-                props.params.dir.joinpath(props.train_file), index=True
-            )
+        # Step 2 & 3 : valid/test then train datasets
+        trainset, validset, testset = split_datasets(content, props)
 
         # add elements for the parameters
         props.params.n_total = n_total
@@ -324,22 +399,9 @@ class CreateProjectTask(ActiveTiggerTask):
         )
 
         # schemes/labels to import (in the main process)
-        import_trainset_path = None
-        import_testset_path = None
-        import_validset_path = None
-        if len(props.params.cols_label) > 0 and trainset is not None:
-            import_trainset = trainset[props.params.cols_label].dropna(how="all")
-            # write panda file on disk
-            import_trainset_path = props.params.dir.joinpath("import_train.parquet")
-            import_trainset.to_parquet(import_trainset_path, index=True)
-            if testset is not None and not props.params.clear_test:
-                import_testset = testset[props.params.cols_label].dropna(how="all")
-                import_testset_path = props.params.dir.joinpath("import_test.parquet")
-                import_testset.to_parquet(import_testset_path, index=True)
-            if validset is not None and not props.params.clear_valid:
-                import_validset = validset[props.params.cols_label].dropna(how="all")
-                import_validset_path = props.params.dir.joinpath("import_valid.parquet")
-                import_validset.to_parquet(import_validset_path, index=True)
+        import_trainset_path, import_validset_path, import_testset_path = export_import_labels(
+            props, trainset, validset, testset
+        )
 
         # delete the initial file
         if props.params.filename is not None:
@@ -357,24 +419,22 @@ class CreateProjectTask(ActiveTiggerTask):
         )
         return result
 
-    # TODO: refacto those two sibblings method by factoring code between image/normal project
     def create_image_project(self, props: CreateProjectTaskInputs) -> CreateProjectTaskResult:
         """
-        Experimental task for creating an "image" project.
-        Accepts a .zip upload containing png/jpg files and an optional metadata
-        csv/parquet. Builds data_all.parquet with id/path (+ metadata) columns.
-        Lives next to CreateProject to be easy to grep and eventually remove.
+        Create an image project from a .zip of png/jpg (file name = id)
+        and an optional metadata table matched on the file name
         """
-
         print(f"Start queue image project {props.project_slug} for {props.user}")
+        params = props.params
 
-        if props.params.dir is None or not props.params.dir.exists():
+        if params.dir is None or not params.dir.exists():
             raise Exception("The directory does not exist and should")
+        project_dir = params.dir
 
-        if props.params.filename is None:
+        if params.filename is None:
             raise Exception("An image .zip archive must be uploaded for image projects")
 
-        zip_path = props.params.dir.joinpath(props.params.filename)
+        zip_path = project_dir.joinpath(params.filename)
         if not zip_path.exists() or not str(zip_path).lower().endswith(".zip"):
             raise Exception("Image project expects a .zip archive upload")
 
@@ -383,18 +443,18 @@ class CreateProjectTask(ActiveTiggerTask):
             raise Exception(f"Zip file too large (max {MAX_ZIP_BYTES // (1024 * 1024)} MB)")
 
         # read central directory first, validate, then extract
-        images_dir = props.params.dir.joinpath("images")
+        images_dir = project_dir.joinpath("images")
         images_dir.mkdir(parents=True, exist_ok=True)
         thumbs_dir = images_dir.joinpath("thumbs")
         thumbs_dir.mkdir(parents=True, exist_ok=True)
 
         rows: list[dict] = []
         with zipfile.ZipFile(zip_path, "r") as zf:
-            infos = [i for i in zf.infolist() if not i.is_dir()]
             image_infos = [
                 i
-                for i in infos
-                if Path(i.filename).suffix.lower() in IMAGE_ALLOWED_EXT
+                for i in zf.infolist()
+                if not i.is_dir()
+                and Path(i.filename).suffix.lower() in IMAGE_ALLOWED_EXT
                 and not Path(i.filename).name.startswith("._")
                 and "__MACOSX" not in Path(i.filename).parts
             ]
@@ -407,13 +467,17 @@ class CreateProjectTask(ActiveTiggerTask):
                         f"{MAX_IMAGE_BYTES // (1024 * 1024)} MB"
                     )
 
-            # optional metadata file in the zip
-            metadata_infos = [
-                i for i in infos if Path(i.filename).suffix.lower() in {".csv", ".parquet"}
-            ]
+            # the file name (without extension) is the id: it must be unique
+            stems = pd.Series([Path(i.filename).stem.lower() for i in image_infos])
+            duplicated = stems[stems.duplicated()].unique()
+            if len(duplicated) > 0:
+                raise Exception(
+                    f"{len(duplicated)} image file name(s) are used several times in the archive "
+                    f"(e.g. {', '.join(duplicated[:5])}). File names (without folder and "
+                    f"extension) are the ids and must be unique."
+                )
 
             total_images = len(image_infos)
-
             for idx, info in enumerate(image_infos, 1):
                 src_name = Path(info.filename).name
                 element_id = Path(info.filename).stem
@@ -422,84 +486,70 @@ class CreateProjectTask(ActiveTiggerTask):
                     shutil.copyfileobj(src, dst)
                 rows.append({"id": element_id, "path": str(target)})
 
-                # Precompute a 256px JPEG thumbnail keyed by the slugified id
-                # (id_internal). Failures on individual files are logged and
-                # skipped — the thumbnail route falls back to the original.
+                # 256px thumbnail keyed by the slugified id (id_internal);
+                # on failure the thumbnail route falls back to the original
                 generate_thumbnail(target, thumbs_dir.joinpath(f"{slugify(element_id)}.jpg"))
 
-                # Write progress
-                progress_pct = round((idx / total_images) * 100, 1)
-                self.update_progress(progress_pct)
+                self.update_progress(round((idx / total_images) * 100, 1))
 
-            metadata_df = None
-            if metadata_infos:
-                meta_info = metadata_infos[0]
-                tmp_meta = props.params.dir.joinpath(Path(meta_info.filename).name)
-                with zf.open(meta_info) as src, open(tmp_meta, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
-                try:
-                    if str(tmp_meta).endswith(".csv"):
-                        metadata_df = pd.read_csv(tmp_meta)
-                    else:
-                        metadata_df = pd.read_parquet(tmp_meta)
-                except Exception as e:
-                    print(f"Could not read metadata file: {e}")
-                    metadata_df = None
-                try:
-                    tmp_meta.unlink()
-                except OSError:
-                    pass
-
-        # Drop unreadable / corrupt images now, so the train pool only
-        # contains images the rest of the pipeline can actually load.
-        if rows:
-            readable_flags = filter_readable_images([r["path"] for r in rows])
-            n_dropped = sum(1 for f in readable_flags if not f)
-            if n_dropped > 0:
-                kept = []
-                for row, ok in zip(rows, readable_flags):
-                    if ok:
-                        kept.append(row)
-                    else:
-                        try:
-                            Path(row["path"]).unlink(missing_ok=True)
-                        except OSError:
-                            pass
-                rows = kept
-                print(f"Dropped {n_dropped} unreadable/corrupt images", flush=True)
+        # drop unreadable / corrupt images
+        readable_flags = filter_readable_images([r["path"] for r in rows])
+        for row, ok in zip(rows, readable_flags):
+            if not ok:
+                Path(row["path"]).unlink(missing_ok=True)
+        n_dropped = len(rows) - sum(readable_flags)
+        rows = [row for row, ok in zip(rows, readable_flags) if ok]
+        if n_dropped > 0:
+            print(f"Dropped {n_dropped} unreadable/corrupt images", flush=True)
         if not rows:
             raise Exception("Zip contained no readable images after cleaning")
 
         content = pd.DataFrame(rows)
-        if metadata_df is not None and len(metadata_df) > 0:
-            # match on filename stem; first column of metadata is assumed to be the id
-            id_col = metadata_df.columns[0]
-            metadata_df[id_col] = metadata_df[id_col].astype(str).map(lambda s: Path(str(s)).stem)
-            metadata_df = metadata_df.rename(columns={id_col: "id"})
-            content = content.merge(metadata_df, on="id", how="left")
 
-        # internal / external indexing to match CreateProject expectations
+        # optional metadata table (context, labels, stratification, split)
+        if params.metadata_filename:
+            content = merge_image_metadata(content, params)
+        else:
+            params.cols_context = []
+            params.cols_label = []
+            params.cols_stratify = []
+            params.col_split = None
+
+        # internal / external index
         content["id_external"] = content["id"].astype(str)
         content["id_internal"] = content["id_external"].apply(slugify)
         if content["id_internal"].nunique() != len(content):
             content["id_internal"] = [str(i) for i in range(len(content))]
+            # thumbnails are keyed by the internal id
+            shutil.rmtree(thumbs_dir, ignore_errors=True)
+            thumbs_dir.mkdir(parents=True, exist_ok=True)
+            for id_internal, path in zip(content["id_internal"], content["path"]):
+                generate_thumbnail(Path(path), thumbs_dir.joinpath(f"{id_internal}.jpg"))
         content.set_index("id_internal", inplace=True)
         # the rest of the pipeline expects a "text" column
         content["text"] = content["path"].astype(str)
 
         all_columns = list(content.columns)
         n_total = len(content)
+        content.to_parquet(project_dir.joinpath(props.data_all), index=True)
 
-        # simple split: everything is train by default; honor n_test / n_valid if set
-        n_test = max(0, int(props.params.n_test or 0))
-        n_valid = max(0, int(props.params.n_valid or 0))
-        n_train = int(props.params.n_train or (n_total - n_test - n_valid))
-        n_train = max(0, min(n_train, n_total - n_test - n_valid))
+        # sizes: the number of readable images is not known by the user,
+        # the train set takes what remains (all of it if n_train is 0)
+        if not params.col_split:
+            params.n_test = max(0, int(params.n_test or 0))
+            params.n_valid = max(0, int(params.n_valid or 0))
+            n_remaining = n_total - params.n_test - params.n_valid
+            if n_remaining < 0:
+                raise Exception(
+                    f"Not enough images for the valid/test sets. Current : {n_total} ; "
+                    f"Selected : {params.n_test + params.n_valid}"
+                )
+            params.n_train = min(int(params.n_train or 0) or n_remaining, n_remaining)
 
         # Eval images are duplicated into images/eval_{dataset}/ so the user
         # can drop the test/valid set later (rmtree of the subdir) without
         # touching the originals that the train pool still references.
-        def _copy_eval_images(sampled: pd.DataFrame, dataset_name: str) -> pd.DataFrame:
+        def copy_eval_images(sampled: pd.DataFrame, dataset_name: str) -> pd.DataFrame:
             eval_dir = images_dir.joinpath(f"eval_{dataset_name}")
             eval_dir.mkdir(parents=True, exist_ok=True)
             new_paths: list[str] = []
@@ -515,69 +565,39 @@ class CreateProjectTask(ActiveTiggerTask):
             out["text"] = new_paths
             return out
 
-        testset = None
-        validset = None
-        rows_test: list = []
-        rows_valid: list = []
-        props.params.test = False
-        props.params.valid = False
-        if n_test + n_valid > 0:
-            draw = content.sample(n_test + n_valid, random_state=props.random_seed)
-            if n_test > 0:
-                testset = draw.sample(n_test, random_state=props.random_seed)
-                rows_test = list(testset.index)
-                testset = _copy_eval_images(testset, "test")
-                testset.to_parquet(props.params.dir.joinpath(props.test_file), index=True)
-                props.params.test = True
-            if n_valid > 0:
-                validset = draw.drop(index=rows_test) if rows_test else draw
-                validset = validset.sample(n_valid, random_state=props.random_seed)
-                rows_valid = list(validset.index)
-                validset = _copy_eval_images(validset, "valid")
-                validset.to_parquet(props.params.dir.joinpath(props.valid_file), index=True)
-                props.params.valid = True
-
-        remaining = content.drop(rows_test + rows_valid, errors="ignore")
-        trainset = (
-            remaining.sample(min(n_train, len(remaining)), random_state=props.random_seed)
-            if n_train > 0
-            else remaining
+        trainset, validset, testset = split_datasets(
+            content, props, transform_eval=copy_eval_images
         )
-
-        # persist data_all
-        content.to_parquet(props.params.dir.joinpath(props.data_all), index=True)
-        # persist train
-        trainset[["id_external", "text"]].to_parquet(
-            props.params.dir.joinpath(props.train_file), index=True
+        import_trainset_path, import_validset_path, import_testset_path = export_import_labels(
+            props, trainset, validset, testset
         )
 
         # NB: image embeddings are NOT computed here. They can be computed
         # on-demand later via the features API.
 
         # make sure cols_text has the expected shape for downstream code
-        props.params.cols_text = ["text"]
-        props.params.col_id = "id"
-
-        # add elements for the parameters
-        props.params.n_total = n_total
+        params.cols_text = ["text"]
+        params.col_id = "id"
+        params.n_total = n_total
         project_to_create = ProjectModel(
-            project_slug=props.project_slug, all_columns=all_columns, **props.params.model_dump()
+            project_slug=props.project_slug, all_columns=all_columns, **params.model_dump()
         )
 
-        # delete uploaded zip
-        try:
-            zip_path.unlink()
-        except OSError as e:
-            print(f"Warning: could not delete uploaded zip: {e}")
+        # delete the uploaded files
+        for uploaded in [params.filename, params.metadata_filename]:
+            if uploaded:
+                try:
+                    project_dir.joinpath(uploaded).unlink()
+                except OSError as e:
+                    print(f"Warning: could not delete uploaded file: {e}")
 
-        result = CreateProjectTaskResult(
+        return CreateProjectTaskResult(
             username=props.user,
             project=project_to_create.model_dump(mode="json"),
-            import_trainset_path=None,
-            import_testset_path=None,
-            import_validset_path=None,
+            import_trainset_path=str(import_trainset_path) if import_trainset_path else None,
+            import_testset_path=str(import_testset_path) if import_testset_path else None,
+            import_validset_path=str(import_validset_path) if import_validset_path else None,
         )
-        return result
 
 
 # Task registration

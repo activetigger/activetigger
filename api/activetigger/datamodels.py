@@ -76,6 +76,9 @@ class ProjectBaseModel(BaseModel):
     # data file as a staged chunked upload (see activetigger.uploads);
     upload_id: str | None = None
     filename: str | None = None
+    # image projects: optional metadata table (staged upload), matched on the file name
+    metadata_upload_id: str | None = None
+    metadata_filename: str | None = None
     dir: Path | None = None
     embeddings: list[str] = []
     n_skip: int = 0

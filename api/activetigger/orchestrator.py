@@ -926,7 +926,10 @@ class Orchestrator:
             for col in import_trainset_labels.columns:
                 scheme_name = col.replace("dataset_", "")
                 non_null = import_trainset_labels[col].dropna().astype(str)
-                span_kind, span_labels = _detect_span_scheme(non_null)
+                # no span scheme on image projects
+                span_kind, span_labels = (
+                    (False, []) if project.kind == "image" else _detect_span_scheme(non_null)
+                )
                 if span_kind:
                     scheme_type = "span"
                     scheme_labels = span_labels
