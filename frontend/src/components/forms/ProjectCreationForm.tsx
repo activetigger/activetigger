@@ -45,7 +45,7 @@ export const ProjectCreationForm: FC = () => {
   } = useAppContext();
 
   // form management
-  const maxSizeMB = 400;
+  const maxSizeMB = 600;
   const maxSize = maxSizeMB * 1024 * 1024; // 100 MB in bytes
 
   const maxTrainSet = 100000;
