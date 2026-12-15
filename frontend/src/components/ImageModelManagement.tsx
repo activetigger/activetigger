@@ -51,7 +51,7 @@ export const ImageModelManagement: FC = () => {
   const { projectName: projectSlug } = useParams();
   const { authenticatedUser } = useAuth();
   const {
-    appContext: { currentScheme, currentProject, isComputing, activeModel },
+    appContext: { currentScheme, currentProject, isComputing, activeModel, developmentMode },
     setAppContext,
   } = useAppContext();
   const availableFeatures = currentProject?.features.available
@@ -324,13 +324,15 @@ export const ImageModelManagement: FC = () => {
                 <MdDriveFileRenameOutline size={18} className="me-1" />
                 Rename
               </button>
-              <button
-                className="btn-secondary-action"
-                onClick={() => setShowHistoryQuickModel(true)}
-              >
-                <MdShowChart size={18} className="me-1" />
-                Evolution
-              </button>
+              {developmentMode && (
+                <button
+                  className="btn-secondary-action"
+                  onClick={() => setShowHistoryQuickModel(true)}
+                >
+                  <MdShowChart size={18} className="me-1" />
+                  Evolution
+                </button>
+              )}
             </div>
             {currentQuickModelInformations.statistics_cv10 && (
               <>

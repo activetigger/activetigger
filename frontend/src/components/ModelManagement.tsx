@@ -391,13 +391,15 @@ export const ModelManagement: FC = () => {
                 <MdDriveFileRenameOutline size={18} className="me-1" />
                 Rename
               </button>
-              <button
-                className="btn-secondary-action"
-                onClick={() => setShowHistoryQuickModel(true)}
-              >
-                <MdShowChart size={18} className="me-1" />
-                Evolution
-              </button>
+              {developmentMode && (
+                <button
+                  className="btn-secondary-action"
+                  onClick={() => setShowHistoryQuickModel(true)}
+                >
+                  <MdShowChart size={18} className="me-1" />
+                  Evolution
+                </button>
+              )}
             </div>
             {currentQuickModelInformations.statistics_cv10 && (
               <>
