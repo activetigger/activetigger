@@ -2019,22 +2019,28 @@ class Project:
         scheme_name: str,
         model_name: str,
         batch_size: int = 32,
+        external_dataset: TextDatasetModel | None = None,
     ) -> str:
         """
         Launch an image-classification prediction process.
-
-        Only "annotable" and "all" are supported for v1; external-dataset
-        prediction would need an image-upload flow we don't have yet.
+        The external dataset is a zip of images (file name = id).
         """
         if self.imagemodels is None:
             raise Exception("Image prediction is only available for image projects")
-        if dataset_type == "external":
-            raise Exception("External-dataset prediction is not supported for image models yet")
 
         path_train = None
         path_valid = None
         path_test = None
-        if dataset_type == "all":
+        path_zip = None
+        if dataset_type == "external":
+            if external_dataset is None or not external_dataset.filename:
+                raise Exception("A zip of images must be provided for external prediction")
+            df = None
+            col_label = None
+            datasets = None
+            path_data = None
+            path_zip = self.data.path_datasets.joinpath(external_dataset.filename)
+        elif dataset_type == "all":
             df = None
             col_label = None
             datasets = None
@@ -2075,6 +2081,7 @@ class Project:
             path_train=path_train,
             path_valid=path_valid,
             path_test=path_test,
+            path_zip=path_zip,
         )
         # maybe we could use orchestrator.create_trask direclty here ?
         return task

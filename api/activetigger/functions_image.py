@@ -5,6 +5,9 @@ Centralises corrupt-image pre-flight and thumbnail generation so the
 project-creation and add-evalset paths apply the same cleaning rules.
 """
 
+import shutil
+import uuid
+import zipfile
 from pathlib import Path, PureWindowsPath
 from typing import Callable, Iterable
 
@@ -90,3 +93,49 @@ def generate_thumbnail(src: Path, dest: Path, max_size: int = 256) -> bool:
     except Exception as ex:
         print(f"thumbnail generation failed for {src}: {ex}")
         return False
+
+
+def extract_images_zip(
+    zip_path: Path,
+    target_dir: Path,
+    stop_check: Callable[[], None] | None = None,
+) -> list[dict[str, str]]:
+    """
+    Extract the png/jpg of a zip flat into target_dir, return [{id, path}] (id = file name stem)
+    """
+    if not zip_path.exists() or zip_path.suffix.lower() != ".zip":
+        raise Exception("A .zip archive of images is expected")
+    if zip_path.stat().st_size > MAX_ZIP_BYTES:
+        raise Exception(f"Zip file too large (max {MAX_ZIP_BYTES // (1024 * 1024)} MB)")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    rows: list[dict[str, str]] = []
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        image_infos = [
+            i
+            for i in zf.infolist()
+            if not i.is_dir()
+            and Path(i.filename).suffix.lower() in ALLOWED_EXT
+            and not Path(i.filename).name.startswith("._")
+            and "__MACOSX" not in Path(i.filename).parts
+        ]
+        if not image_infos:
+            raise Exception("Zip does not contain any .png/.jpg image")
+        for info in image_infos:
+            if info.file_size > MAX_IMAGE_BYTES:
+                raise Exception(
+                    f"Image '{info.filename}' exceeds per-file cap of "
+                    f"{MAX_IMAGE_BYTES // (1024 * 1024)} MB"
+                )
+        for idx, info in enumerate(image_infos):
+            if stop_check is not None and idx % 50 == 0:
+                stop_check()
+            # basename only: no path from the archive is ever written outside target_dir
+            src_name = Path(info.filename).name
+            target = target_dir.joinpath(src_name)
+            if target.exists():
+                target = target_dir.joinpath(f"{uuid.uuid4().hex[:6]}_{src_name}")
+            with zf.open(info) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            rows.append({"id": Path(src_name).stem, "path": str(target), "name": src_name})
+    return rows

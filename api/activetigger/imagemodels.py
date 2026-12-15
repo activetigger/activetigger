@@ -257,6 +257,7 @@ class ImageModels:
         path_train: Path | None = None,
         path_valid: Path | None = None,
         path_test: Path | None = None,
+        path_zip: Path | None = None,
     ) -> str:
         """
         create a prediction task with a model
@@ -265,8 +266,10 @@ class ImageModels:
         if not (self.path.joinpath(name)).exists():
             raise NotFoundError("The model does not exist")
 
-        if df is None and dataset != "all":
+        if df is None and dataset not in ["all", "external"]:
             raise Exception("Dataframe is required for this dataset")
+        if dataset == "external" and path_zip is None:
+            raise Exception("A zip of images is required for external prediction")
 
         file_name = f"predict_{dataset}.parquet"
 
@@ -298,6 +301,7 @@ class ImageModels:
             path_train=path_train,
             path_valid=path_valid,
             path_test=path_test,
+            path_zip=path_zip,
         )
 
         del df
@@ -350,6 +354,10 @@ class ImageModels:
         if task_computing.inputs.dataset == "all":
             self.models_service.set_model_params(
                 self.project_slug, task_computing.inputs.model_name, "predicted_all", True
+            )
+        if task_computing.inputs.dataset == "external":
+            self.models_service.set_model_params(
+                self.project_slug, task_computing.inputs.model_name, "predicted_external", True
             )
         print("Image prediction finished")
 

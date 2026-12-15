@@ -2,6 +2,7 @@ import contextlib
 import gc
 import json
 import multiprocessing
+import shutil
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -22,6 +23,7 @@ from activetigger.functions import (
     logits_to_probs,
     release_device_memory,
 )
+from activetigger.functions_image import extract_images_zip, filter_readable_images
 from celery.exceptions import TaskRevokedError
 from pandas import DataFrame
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -121,8 +123,10 @@ class PredictImageTaskInputs(TaskInputs[str]):
     col_text: str  # holds the image path
     training_kind: str
     scheme_labels: list[str]
-    # annotable dataset written to disk by the API; None for the all dataset
+    # annotable dataset written to disk by the API; None for all / external
     path_df: Path | None = None
+    # zip of images for the external dataset
+    path_zip: Path | None = None
     col_label: str | None = None
     path_data: Path | None = None
     col_id_external: str | None = None
@@ -180,10 +184,14 @@ class PredictImage:
         self.path_test = inputs.path_test
         self.update_progress = update_progress
 
-        if inputs.dataset == "external":
-            raise ValueError("External-dataset prediction is not supported for image models yet.")
+        self.path_zip = inputs.path_zip
+        # extracted external images, removed once predicted
+        self.path_external_images = self.path / "external_images"
 
-        if self.path_df is None and self.path_data is None:
+        if inputs.dataset == "external" and self.path_zip is None:
+            raise ValueError("A zip of images must be provided for external prediction")
+
+        if self.path_df is None and self.path_data is None and self.path_zip is None:
             raise ValueError("Dataframe must be provided for prediction")
 
         if self.statistics is not None and self.col_label is None:
@@ -258,6 +266,31 @@ class PredictImage:
                 df = pd.concat([df, *extra_frames])
         return df
 
+    def __load_external_zip(self, path_zip: Path) -> DataFrame:
+        """
+        Extract the external zip, one row per readable image (id = file name stem)
+        """
+        shutil.rmtree(self.path_external_images, ignore_errors=True)
+        rows = extract_images_zip(
+            path_zip, self.path_external_images, stop_check=self.__check_aborted
+        )
+        flags = filter_readable_images([r["path"] for r in rows], stop_check=self.__check_aborted)
+        n_dropped = len(rows) - sum(flags)
+        if n_dropped > 0:
+            print(f"Dropped {n_dropped} unreadable/corrupt images", flush=True)
+        rows = [r for r, ok in zip(rows, flags) if ok]
+        if not rows:
+            raise ValueError("Zip contained no readable images")
+        # range index: two files can share a stem (a.jpg / a.png)
+        return pd.DataFrame(
+            {
+                "id_external": [r["id"] for r in rows],
+                "dataset": "external",
+                "text": [r["path"] for r in rows],
+                "image": [r["name"] for r in rows],
+            }
+        )
+
     def __load_model(self):
         # backend="torchvision" picks the fast (tensor-native) image processor
         # when available; transformers falls back to the numpy/PIL processor
@@ -310,6 +343,9 @@ class PredictImage:
         # carry over the image path under the "text" column name to match
         # the BERT output schema (features layer drops it on registration).
         pred["text"] = self.df[self.col_text]
+        # external images are deleted after prediction: keep the original file name
+        if self.dataset == "external" and "image" in self.df.columns:
+            pred["text"] = self.df["image"]
         if self.col_datasets:
             pred[self.col_datasets] = self.df[self.col_datasets]
         if self.col_id_external:
@@ -355,6 +391,8 @@ class PredictImage:
         print(f"start predicting image ({self.training_kind})", flush=True)
         if self.path_df is not None:
             self.df = pd.read_parquet(self.path_df)
+        elif self.path_zip is not None:
+            self.df = self.__load_external_zip(self.path_zip)
         elif self.path_data is not None:
             self.df = self.__load_all_file(self.path_data)
         else:
@@ -465,6 +503,9 @@ class PredictImage:
                 print("Error in cleaning GPU memory", e)
             if self.path_df is not None:
                 Path(self.path_df).unlink(missing_ok=True)
+            if self.path_zip is not None:
+                Path(self.path_zip).unlink(missing_ok=True)
+                shutil.rmtree(self.path_external_images, ignore_errors=True)
 
         return PredictImageResult(
             path=str(self.path.joinpath(self.file_name)),

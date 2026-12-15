@@ -1583,6 +1583,7 @@ class TextDatasetModel(BaseModel):
     """
     External dataset for prediction
     sent beforehand through the chunked-upload protocol
+    (image models: zip of images, id and cols_text are ignored)
     """
 
     id: str

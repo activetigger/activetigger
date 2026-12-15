@@ -7,6 +7,7 @@ import { useAppContext } from '../core/useAppContext';
 import { DisplayTrainingProcesses } from './DisplayTrainingProcesses';
 import { PredictElement } from './PredictElement';
 import { ImportPredictionDataset } from './forms/ImportPredictionDataset';
+import { ImportPredictionImages } from './forms/ImportPredictionImages';
 
 export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = ({
   currentModel,
@@ -58,8 +59,7 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
   return (
     <div>
       <div className="horizontal align-items-center">
-        {/* no external dataset prediction for image models */}
-        {model && kind !== 'image' && (
+        {model && (
           <button
             className="btn-primary-action mt-4"
             onClick={() => {
@@ -132,7 +132,16 @@ export const ModelPredict: FC<{ currentModel: string | null; kind?: string }> = 
             scheme={currentScheme}
           />
         )}
-        {model && displayExternalForm && (
+        {model && displayExternalForm && kind === 'image' && (
+          <ImportPredictionImages
+            projectSlug={projectSlug || ''}
+            modelName={currentModel || ''}
+            scheme={currentScheme || ''}
+            availablePredictionExternal={availablePredictionExternal || false}
+            batchSize={batchSize}
+          />
+        )}
+        {model && displayExternalForm && kind !== 'image' && (
           <ImportPredictionDataset
             projectSlug={projectSlug || ''}
             modelName={currentModel || ''}

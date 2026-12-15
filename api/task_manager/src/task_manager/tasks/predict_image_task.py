@@ -1,3 +1,5 @@
+import shutil
+
 from activetigger.datamodels import TaskComputing
 
 from task_manager.active_tigger_task import AbortableActiveTiggerTask, QueueName
@@ -24,6 +26,9 @@ class PredictImageTask(AbortableActiveTiggerTask[PredictImageTaskInputs]):
     def clean_temp_files(cls, computing_task: TaskComputing[PredictImageTaskInputs]):
         if computing_task.inputs.path_df:
             computing_task.inputs.path_df.unlink(missing_ok=True)
+        if computing_task.inputs.path_zip:
+            computing_task.inputs.path_zip.unlink(missing_ok=True)
+            shutil.rmtree(computing_task.inputs.path / "external_images", ignore_errors=True)
 
 
 @celery_app.task(

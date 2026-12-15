@@ -254,11 +254,12 @@ def predict(
             # activetigger.uploads): move it into the project data folder where
             # the prediction task reads it back by filename
             if external_dataset is not None:
+                # image models predict on a zip of images
                 target = get_upload_staging().move_to(
                     current_user.username,
                     external_dataset.upload_id,
                     project.data.path_datasets,
-                    (".csv", ".parquet", ".xlsx"),
+                    (".zip",) if kind == "image" else (".csv", ".parquet", ".xlsx"),
                 )
                 external_dataset.filename = target.name
 
@@ -271,9 +272,10 @@ def predict(
                 if project.data.test is not None:
                     datasets.append("test")
             if dataset_type == "external":
-                if kind not in ("bert", "quick"):
+                if kind not in ("bert", "quick", "image"):
                     raise Exception(
-                        "External dataset prediction is only available for bert and quick models"
+                        "External dataset prediction is only available for "
+                        "bert, quick and image models"
                     )
 
             if kind == "bert":
@@ -328,6 +330,7 @@ def predict(
                     scheme_name=scheme,
                     model_name=model_name,
                     batch_size=batch_size,
+                    external_dataset=external_dataset,
                 )
 
             if kind == "ner":
