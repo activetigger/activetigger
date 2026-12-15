@@ -94,6 +94,7 @@ export type TextDatasetModel = components['schemas']['TextDatasetModel'];
 export type ElementPredictionModel = components['schemas']['ElementPredictionModel'];
 
 export type MLStatisticsModel = components['schemas']['MLStatisticsModel'];
+export type QuickModelHistoryPoint = components['schemas']['QuickModelHistoryPoint'];
 
 export type ModelInformationsModel = components['schemas']['ModelInformationsModel'];
 

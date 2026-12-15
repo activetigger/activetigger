@@ -5,7 +5,7 @@ import { SubmitHandler, useForm } from 'react-hook-form';
 import { FaPlusCircle } from 'react-icons/fa';
 import { FaGear } from 'react-icons/fa6';
 import { IoIosRefresh } from 'react-icons/io';
-import { MdDriveFileRenameOutline } from 'react-icons/md';
+import { MdDriveFileRenameOutline, MdShowChart } from 'react-icons/md';
 import { useParams } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
 import {
@@ -33,6 +33,7 @@ import { ValidateButtons } from './ValidateButton';
 import { ModelCreationForm } from './forms/ModelCreationForm';
 import { NerModelForm } from './forms/NerModelForm';
 import { QuickModelForm } from './forms/QuickModelForm';
+import { QuickModelHistoryChart } from './vizualisation/QuickModelHistoryChart';
 import { LossChart } from './vizualisation/lossChart';
 
 interface renameModel {
@@ -161,6 +162,7 @@ export const ModelManagement: FC = () => {
   const [displayNewModel, setDisplayNewModel] = useState<boolean>(false);
 
   const [showParametersQuickModel, setShowParametersQuickModel] = useState(false);
+  const [showHistoryQuickModel, setShowHistoryQuickModel] = useState(false);
   const [showParametersBertModel, setShowParametersBertModel] = useState(false);
 
   const cleanDisplay = (listOfFeatures: string, sep?: string) => {
@@ -389,6 +391,13 @@ export const ModelManagement: FC = () => {
                 <MdDriveFileRenameOutline size={18} className="me-1" />
                 Rename
               </button>
+              <button
+                className="btn-secondary-action"
+                onClick={() => setShowHistoryQuickModel(true)}
+              >
+                <MdShowChart size={18} className="me-1" />
+                Evolution
+              </button>
             </div>
             {currentQuickModelInformations.statistics_cv10 && (
               <>
@@ -487,6 +496,20 @@ export const ModelManagement: FC = () => {
         </Modal.Body>
       </Modal>
 
+      <Modal
+        show={showHistoryQuickModel}
+        id="history-modal"
+        onHide={() => setShowHistoryQuickModel(false)}
+        centered
+        size="xl"
+      >
+        <Modal.Header closeButton>
+          <Modal.Title>Evolution of {currentQuickModelName} across retrainings</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <QuickModelHistoryChart history={currentQuickModelInformations?.history ?? []} />
+        </Modal.Body>
+      </Modal>
       <Modal
         show={showParametersQuickModel}
         id="parameters-modal"

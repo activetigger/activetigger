@@ -165,6 +165,7 @@ def get_quickmodel(
             scheme=sm.scheme,
             username=sm.user,
             exclude_labels=sm.exclude_labels if hasattr(sm, "exclude_labels") else [],
+            history=project.quickmodels.get_history(name),
         )
     except (HTTPException, APIError, OverflowError):
         raise

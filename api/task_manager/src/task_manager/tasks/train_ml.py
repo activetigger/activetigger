@@ -306,6 +306,7 @@ class TrainMLMultiClass:
                     "train": metrics_train.model_dump(mode="json"),
                     "trainvalid": metrics_test.model_dump(mode="json"),
                     "cv10": statistics_cv10.model_dump(mode="json") if statistics_cv10 else None,
+                    "n_tags": len(self.Y_f),
                 },
                 file,
             )

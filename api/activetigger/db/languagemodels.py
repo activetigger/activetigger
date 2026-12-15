@@ -1,4 +1,5 @@
 import datetime
+import json
 from datetime import timezone
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,19 @@ from activetigger.db import DBException
 from activetigger.db.models import (
     Models,
 )
+
+
+def _load_history(statistics: str | None) -> list[dict[str, Any]]:
+    """
+    Parse the history stored as a JSON list in Models.statistics
+    """
+    if not statistics:
+        return []
+    try:
+        history = json.loads(statistics)
+    except ValueError:
+        return []
+    return history if isinstance(history, list) else []
 
 
 class ModelsService:
@@ -62,7 +76,11 @@ class ModelsService:
         params: dict[str, Any],
         path: str,
         retrain: bool = False,
+        history_point: dict[str, Any] | None = None,
     ):
+        """
+        history_point : appended to the history kept in statistics
+        """
         session = self.SessionMaker()
 
         # test if the name does not exist
@@ -71,6 +89,9 @@ class ModelsService:
         )
         if (len(models) == 1) and retrain:
             models[0].time = datetime.datetime.now(timezone.utc)
+            if history_point is not None:
+                history = _load_history(models[0].statistics)
+                models[0].statistics = json.dumps([*history, history_point])
         elif len(models) > 0:
             # A model already exists, we can't have another one
             raise Exception("Model already exists")
@@ -86,10 +107,21 @@ class ModelsService:
                 scheme_name=scheme,
                 status=status,
                 path=path,
+                statistics=json.dumps([history_point]) if history_point is not None else None,
             )
             session.add(model)
         session.commit()
         session.close()
+
+    def get_model_history(self, project_slug: str, name: str) -> list[dict[str, Any]]:
+        """
+        Get the history of (re)trainings of a model
+        """
+        with self.SessionMaker() as session:
+            row = session.execute(
+                select(Models.statistics).filter_by(project_slug=project_slug, name=name)
+            ).first()
+        return _load_history(row.statistics) if row is not None else []
 
     def model_exists(self, project_slug: str, name: str):
         session = self.SessionMaker()

@@ -1049,6 +1049,18 @@ class QuickModelComputed(BaseModel):
     statistics_cv10: MLStatisticsModel | None = None
 
 
+class QuickModelHistoryPoint(BaseModel):
+    """
+    Scores of a quickmodel at one (re)training
+    """
+
+    time: str
+    n_tags: int | None = None
+    train: dict[str, float | None] | None = None
+    test: dict[str, float | None] | None = None
+    cv10: dict[str, float | None] | None = None
+
+
 class QuickModelOutModel(BaseModel):
     """
     Trained quickmodel
@@ -1069,6 +1081,7 @@ class QuickModelOutModel(BaseModel):
     statistics_cv10: MLStatisticsModel | None = None
     balance_classes: bool = False
     exclude_labels: list[str] = []
+    history: list[QuickModelHistoryPoint] = []
 
 
 class GenerationComputingOut(BaseModel):

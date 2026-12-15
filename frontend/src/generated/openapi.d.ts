@@ -5169,6 +5169,33 @@ export interface components {
        * @default []
        */
       exclude_labels: string[];
+      /**
+       * History
+       * @default []
+       */
+      history: components['schemas']['QuickModelHistoryPoint'][];
+    };
+    /**
+     * QuickModelHistoryPoint
+     * @description Scores of a quickmodel at one (re)training
+     */
+    QuickModelHistoryPoint: {
+      /** Time */
+      time: string;
+      /** N Tags */
+      n_tags?: number | null;
+      /** Train */
+      train?: {
+        [key: string]: (number | null) | undefined;
+      } | null;
+      /** Test */
+      test?: {
+        [key: string]: (number | null) | undefined;
+      } | null;
+      /** Cv10 */
+      cv10?: {
+        [key: string]: (number | null) | undefined;
+      } | null;
     };
     /** QuickModelsProjectStateModel */
     QuickModelsProjectStateModel: {

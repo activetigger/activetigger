@@ -1,3 +1,5 @@
+import datetime
+import json
 import os
 import pickle
 import shutil
@@ -33,6 +35,7 @@ from activetigger.datamodels import (
     Multi_naivebayesParams,
     PredictedLabel,
     QuickModelComputed,
+    QuickModelHistoryPoint,
     QuickModelsProjectStateModel,
     RandomforestParams,
     TaskComputing,
@@ -51,6 +54,9 @@ from activetigger.task_registry import TaskRegistry
 
 if TYPE_CHECKING:
     from activetigger.features import Features
+
+# scores kept at each (re)training
+HISTORY_SCORES = ["f1_macro", "f1_micro", "f1_weighted", "accuracy", "precision"]
 
 
 class QuickModels:
@@ -200,7 +206,39 @@ class QuickModels:
             path=str(model_path),
             status="trained",
             retrain=computing_task.inputs.retrain,
+            history_point=self._history_point(model_path),
         )
+
+    @staticmethod
+    def _history_point(model_path: Path) -> dict[str, Any] | None:
+        """
+        Summary of the scores of the training just finished
+        """
+        try:
+            with open(model_path / "metrics_training.json") as f:
+                metrics = json.load(f)
+        except (OSError, ValueError):
+            return None
+
+        def summary(scores: dict | None) -> dict[str, float | None] | None:
+            if not scores:
+                return None
+            return {k: scores[k] for k in HISTORY_SCORES if isinstance(scores.get(k), (int, float))}
+
+        return QuickModelHistoryPoint(
+            time=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            n_tags=metrics.get("n_tags"),
+            train=summary(metrics.get("train")),
+            test=summary(metrics.get("trainvalid")),
+            cv10=summary(metrics.get("cv10")),
+        ).model_dump()
+
+    def get_history(self, name: str) -> list[QuickModelHistoryPoint]:
+        """
+        Scores of the successive (re)trainings of a model
+        """
+        history = self.language_models_service.get_model_history(self.project_slug, name)
+        return [QuickModelHistoryPoint(**p) for p in history]
 
     def available(self) -> dict[str, list[ModelDescriptionModel]]:
         """
