@@ -55,7 +55,7 @@ const NavBar: FC<NavBarPropsType> = ({ currentPage }) => {
 
   // function to clear history
   const {
-    appContext: { displayConfig },
+    appContext: { displayConfig, developmentMode },
   } = useAppContext();
 
   const PAGES: { id: string; label: string; href: string }[] =
@@ -137,6 +137,25 @@ const NavBar: FC<NavBarPropsType> = ({ currentPage }) => {
 
           {authenticatedUser ? (
             <div className="d-flex navbar-nav  navbar-text navbar-text-margins align-items-center gap-2">
+              <Link
+                to="/"
+                className={cx('nav-mode-pill', developmentMode ? 'experimental' : 'stable')}
+                aria-label={developmentMode ? 'Experimental mode' : 'Stable mode'}
+              >
+                {developmentMode ? 'Experimental' : 'Stable'}
+              </Link>
+              <Tooltip
+                anchorSelect=".nav-mode-pill"
+                place="bottom"
+                className="mode-tooltip"
+                noArrow
+              >
+                {developmentMode
+                  ? 'Some of the available features are experimental and may change or break.'
+                  : 'Some experimental features are deactivated.'}
+                <br />
+                Click to change the mode on the home page.
+              </Tooltip>
               <Link
                 to="/messages"
                 className="nav-messages text-white d-flex align-items-center position-relative"

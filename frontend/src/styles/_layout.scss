@@ -143,6 +143,100 @@
   }
 }
 
+// Stable / experimental mode ---
+$experimental-color: #f6ce1a;
+
+.mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+
+  .mode-toggle-label {
+    cursor: pointer;
+    color: #adb5bd;
+    font-size: 0.95rem;
+    &.active {
+      color: #343a40;
+      font-weight: 600;
+    }
+  }
+
+  .mode-toggle-switch {
+    position: relative;
+    width: 44px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: #ced4da;
+    transition: background 0.15s ease;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 2px;
+      background: white;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      transition: transform 0.15s ease;
+    }
+    &.on {
+      background: $experimental-color;
+      &::after {
+        transform: translateX(22px);
+      }
+    }
+  }
+}
+
+.react-tooltip.mode-tooltip {
+  max-width: 280px;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: normal;
+  line-height: 1.4;
+  text-align: center;
+  color: #6c757d;
+  background: #fdfcf6;
+  border: 1px solid $experimental-color;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  opacity: 1;
+  z-index: 1100;
+}
+
+.nav-mode-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.3rem 0.65rem;
+  border-radius: 2rem;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &.stable {
+    color: rgba(255, 255, 255, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+  }
+  &.experimental {
+    color: #343a40;
+    background: $experimental-color;
+    border: 1px solid $experimental-color;
+  }
+  &.stable:hover {
+    color: white;
+    border-color: white;
+  }
+  &.experimental:hover {
+    color: #343a40;
+    border-color: white;
+  }
+}
+
 // Model selection ---
 .model-pill-selection {
   display: flex;

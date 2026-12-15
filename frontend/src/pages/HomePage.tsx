@@ -1,3 +1,4 @@
+import cx from 'classnames';
 import { marked } from 'marked';
 import { FC, useMemo } from 'react';
 import { FaCut, FaGithub } from 'react-icons/fa';
@@ -53,8 +54,8 @@ export const HomePage: FC = () => {
     setAppContext,
   } = useAppContext();
 
-  const toggleDevelopmentMode = () => {
-    setAppContext((prev) => ({ ...prev, developmentMode: !prev.developmentMode }));
+  const setDevelopmentMode = (value: boolean) => {
+    setAppContext((prev) => ({ ...prev, developmentMode: value }));
   };
 
   const { version, mode, messages } = useGetServer(null);
@@ -86,15 +87,50 @@ export const HomePage: FC = () => {
           <div className="col-0 col-lg-3" />
           <div className="col-12 col-lg-6">
             <center>
+              <div className="mode-toggle">
+                <span
+                  className={cx('mode-toggle-label', !developmentMode && 'active')}
+                  onClick={() => setDevelopmentMode(false)}
+                >
+                  Stable
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={developmentMode}
+                  aria-label="Experimental mode"
+                  className={cx('mode-toggle-switch', developmentMode && 'on')}
+                  onClick={() => setDevelopmentMode(!developmentMode)}
+                />
+                <span
+                  className={cx('mode-toggle-label', developmentMode && 'active')}
+                  onClick={() => setDevelopmentMode(true)}
+                >
+                  Experimental
+                </span>
+                <Tooltip
+                  anchorSelect=".mode-toggle"
+                  place="bottom"
+                  className="mode-tooltip"
+                  noArrow
+                >
+                  {developmentMode
+                    ? 'Experimental features are available (images, spans…) — they may change or break.'
+                    : 'Only stable features are shown. Switch to experimental to try new ones.'}
+                </Tooltip>
+              </div>
               <div className="d-flex align-items-center justify-content-center gap-3 my-3">
                 <img src={logo} alt="ActiveTigger" style={{ height: '80px' }} />
                 <div className="text-start">
                   <h1 className="mb-0 fs-2 activetigger" style={{ color: '#ff9a3c' }}>
                     ActiveTigger
                   </h1>
-                  <h3 className="m-0 fs-5 text-muted fw-normal">Explore & Annotate Text</h3>
+                  <h3 className="m-0 fs-5 text-muted fw-normal">
+                    Explore & Annotate {developmentMode ? 'Content' : 'Text'}
+                  </h3>
                 </div>
               </div>
+
               {n_users == null && (
                 <div className="alert alert-danger mt-3">
                   ⚠️ Can't reach the API (either temporary lag or server down). You can reach out on
@@ -213,16 +249,6 @@ export const HomePage: FC = () => {
               >
                 <FaGithub className="mx-2" />
               </a>
-              {'\u00A0•\u00A0'}
-              <div
-                className="d-flex align-items-center gap-1"
-                style={{ cursor: 'pointer', opacity: developmentMode ? 1 : 0.4 }}
-                onClick={toggleDevelopmentMode}
-                title={developmentMode ? 'Disable experimental mode' : 'Enable experimental mode'}
-              >
-                <span style={{ fontSize: '1rem' }}>🧪</span>
-                <span style={{ fontSize: '0.7rem' }}>experimental</span>
-              </div>
             </div>
           </div>
         </footer>
