@@ -129,7 +129,7 @@ class EmissionsMonitor:
         try:
             kwargs: dict = {
                 "save_to_file": False,
-                "log_level": "error",
+                "log_level": "warning",
                 "tracking_mode": "process",
                 "allow_multiple_runs": True,
                 "measure_power_secs": self._measure_power_secs,
@@ -144,8 +144,8 @@ class EmissionsMonitor:
             self._tracker = OfflineEmissionsTracker(**kwargs)
             self._tracker.start()
             self._available = True
-        except Exception:
-            print("[EmissionsMonitor] failed to start tracker ")
+        except Exception as e:
+            print(f"[EmissionsMonitor] failed to start tracker: {type(e).__name__}: {e}")
             self._tracker = None
             self._available = False
 
@@ -160,11 +160,10 @@ class EmissionsMonitor:
             if data is not None:
                 self._energy_kwh = float(getattr(data, "energy_consumed", 0.0) or 0.0)
                 self._country_iso_code = getattr(data, "country_iso_code", None)
-            else:
-                print(
-                    "[EmissionsMonitor] tracker stopped but final_emissions_data missing; "
-                    "energy_kwh/country left at defaults"
-                )
+            if emissions is None or data is None:
+                # codecarbon swallows its own errors (logged as warnings) and returns nothing
+                self._available = False
+                print("[EmissionsMonitor] no measure returned by codecarbon; task not measured")
         except Exception as e:
             print(f"[EmissionsMonitor] failed to stop tracker: {type(e).__name__}: {e}")
         finally:
