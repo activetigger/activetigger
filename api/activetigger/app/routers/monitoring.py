@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
@@ -7,8 +7,10 @@ from activetigger.datamodels import (
     MonitoringActivityModel,
     MonitoringMetricsModel,
     ProjectSummaryModel,
+    UsageModel,
     UserInDBModel,
 )
+from activetigger.db.monitoring import UsageGroup
 from activetigger.orchestrator import get_orchestrator
 
 router = APIRouter(tags=["monitoring"])
@@ -36,6 +38,19 @@ def get_monitoring_data(
     test_rights(ServerAction.MANAGE_SERVER, current_user.username)
     data = get_orchestrator().monitoring.get_data(kind)
     return data.to_dict(orient="records")
+
+
+@router.get("/monitoring/usage")
+def get_monitoring_usage(
+    current_user: Annotated[UserInDBModel, Depends(verified_user)],
+    by: Literal["user", "project", "kind"] = "user",
+) -> list[UsageModel]:
+    """
+    Compute use of the instance (duration, energy, emissions) by user, project or kind
+    """
+    test_rights(ServerAction.MANAGE_SERVER, current_user.username)
+    groups: dict[str, UsageGroup] = {"user": "user_name", "project": "project_slug", "kind": "kind"}
+    return get_orchestrator().monitoring.get_usage(groups[by])
 
 
 @router.get("/monitoring/projects")

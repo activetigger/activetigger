@@ -1,10 +1,26 @@
 from datetime import datetime, timedelta, timezone
+from typing import Any, Literal
 
 from sqlalchemy import ColumnElement, distinct, func
 from sqlalchemy.orm import Session as SessionType
 from sqlalchemy.orm import sessionmaker
 
 from activetigger.db.models import NOT_RENAME, Annotations, Logs, Monitoring
+
+UsageGroup = Literal["kind", "user_name", "project_slug"]
+
+
+def extract_emissions(events: Any) -> tuple[float | None, float | None]:
+    """
+    (energy_kwh, emissions_kg) from the events of a process, None when not measured
+    """
+    entry = events.get("emissions") if isinstance(events, dict) else None
+    if not isinstance(entry, dict) or entry.get("available") != "true":
+        return None, None
+    try:
+        return float(entry.get("energy_kwh") or 0.0), float(entry.get("emissions_kg") or 0.0)
+    except (TypeError, ValueError):
+        return None, None
 
 
 class MonitoringService:
@@ -62,6 +78,8 @@ class MonitoringService:
         events: dict | None = None,
         parameters: dict | None = None,
         duration: float | None = None,
+        energy_kwh: float | None = None,
+        emissions_kg: float | None = None,
     ):
         """
         Update the latest monitoring entry for a given process name.
@@ -82,8 +100,65 @@ class MonitoringService:
                 process.parameters = parameters
             if duration is not None:
                 process.duration = duration
+            if energy_kwh is not None:
+                process.energy_kwh = energy_kwh
+            if emissions_kg is not None:
+                process.emissions_kg = emissions_kg
             session.commit()
         session.close()
+
+    def backfill_emissions(self) -> None:
+        """
+        Fill the energy/emissions columns from the events of older processes.
+        """
+        with self.Session() as session:
+            processes = (
+                session.query(Monitoring)
+                .filter(Monitoring.duration.isnot(None), Monitoring.emissions_kg.is_(None))
+                .all()
+            )
+            for process in processes:
+                energy_kwh, emissions_kg = extract_emissions(process.events)
+                if emissions_kg is not None:
+                    process.energy_kwh = energy_kwh
+                    process.emissions_kg = emissions_kg
+            session.commit()
+
+    def get_usage(self, group_by: UsageGroup, username: str | None = None) -> list[dict[str, Any]]:
+        """
+        Completed processes aggregated by kind, user or project: count, duration,
+        measured energy and emissions (n_measured = processes with a measure).
+        """
+        column = getattr(Monitoring, group_by)
+        filters: list[ColumnElement[bool]] = [Monitoring.duration.isnot(None)]
+        if username is not None:
+            filters.append(Monitoring.user_name == username)
+        with self.Session() as session:
+            rows = (
+                session.query(
+                    column,
+                    func.count(Monitoring.id),
+                    func.coalesce(func.sum(Monitoring.duration), 0.0),
+                    func.count(Monitoring.emissions_kg),
+                    func.coalesce(func.sum(Monitoring.energy_kwh), 0.0),
+                    func.coalesce(func.sum(Monitoring.emissions_kg), 0.0),
+                )
+                .filter(*filters)
+                .group_by(column)
+                .order_by(func.sum(Monitoring.duration).desc())
+                .all()
+            )
+        return [
+            {
+                "key": row[0] or "",
+                "n": int(row[1]),
+                "duration": float(row[2]),
+                "n_measured": int(row[3]),
+                "energy_kwh": float(row[4]),
+                "emissions_kg": float(row[5]),
+            }
+            for row in rows
+        ]
 
     def get_completed_processes(
         self, kind: str, username: str | None, limit: int = 100

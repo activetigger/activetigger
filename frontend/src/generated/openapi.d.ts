@@ -2383,6 +2383,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/monitoring/usage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Monitoring Usage
+     * @description Compute use of the instance (duration, energy, emissions) by user, project or kind
+     */
+    get: operations['get_monitoring_usage_monitoring_usage_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/monitoring/projects': {
     parameters: {
       query?: never;
@@ -5083,6 +5103,28 @@ export interface components {
       };
     };
     /**
+     * QuickModelHistoryPoint
+     * @description Scores of a quickmodel at one (re)training
+     */
+    QuickModelHistoryPoint: {
+      /** Time */
+      time: string;
+      /** N Tags */
+      n_tags?: number | null;
+      /** Train */
+      train?: {
+        [key: string]: (number | null) | undefined;
+      } | null;
+      /** Test */
+      test?: {
+        [key: string]: (number | null) | undefined;
+      } | null;
+      /** Cv10 */
+      cv10?: {
+        [key: string]: (number | null) | undefined;
+      } | null;
+    };
+    /**
      * QuickModelInModel
      * @description Request Quickmodel
      *     TODO : model for parameters
@@ -5174,28 +5216,6 @@ export interface components {
        * @default []
        */
       history: components['schemas']['QuickModelHistoryPoint'][];
-    };
-    /**
-     * QuickModelHistoryPoint
-     * @description Scores of a quickmodel at one (re)training
-     */
-    QuickModelHistoryPoint: {
-      /** Time */
-      time: string;
-      /** N Tags */
-      n_tags?: number | null;
-      /** Train */
-      train?: {
-        [key: string]: (number | null) | undefined;
-      } | null;
-      /** Test */
-      test?: {
-        [key: string]: (number | null) | undefined;
-      } | null;
-      /** Cv10 */
-      cv10?: {
-        [key: string]: (number | null) | undefined;
-      } | null;
     };
     /** QuickModelsProjectStateModel */
     QuickModelsProjectStateModel: {
@@ -5497,6 +5517,7 @@ export interface components {
      * TextDatasetModel
      * @description External dataset for prediction
      *     sent beforehand through the chunked-upload protocol
+     *     (image models: zip of images, id and cols_text are ignored)
      */
     TextDatasetModel: {
       /** Id */
@@ -5605,6 +5626,24 @@ export interface components {
       total_chunks: number;
     };
     /**
+     * UsageModel
+     * @description Completed processes of one kind, user or project (key)
+     */
+    UsageModel: {
+      /** Key */
+      key: string;
+      /** N */
+      n: number;
+      /** Duration */
+      duration: number;
+      /** N Measured */
+      n_measured: number;
+      /** Energy Kwh */
+      energy_kwh: number;
+      /** Emissions Kg */
+      emissions_kg: number;
+    };
+    /**
      * UserActivityPointModel
      * @description Hourly annotation bucket for a single user (hour = ISO UTC hour start)
      */
@@ -5649,6 +5688,11 @@ export interface components {
        * @default 0
        */
       compute_time_seconds: number;
+      /**
+       * Usage By Kind
+       * @default []
+       */
+      usage_by_kind: components['schemas']['UsageModel'][];
       /** Median Annotation Time Seconds */
       median_annotation_time_seconds?: number | null;
       /**
@@ -15911,6 +15955,91 @@ export interface operations {
         };
         content: {
           'application/json': unknown[];
+        };
+      };
+      /** @description Invalid request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
+      };
+      /** @description Not authenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
+      };
+      /** @description Not enough rights */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
+      };
+      /** @description Resource not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
+      };
+      /** @description Resource already exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      /** @description Internal server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDetailModel'];
+        };
+      };
+    };
+  };
+  get_monitoring_usage_monitoring_usage_get: {
+    parameters: {
+      query?: {
+        by?: 'user' | 'project' | 'kind';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UsageModel'][];
         };
       };
       /** @description Invalid request */

@@ -369,3 +369,6 @@ class Monitoring(Base):
     parameters: Mapped[dict[str, Any]] = mapped_column(JSON)
     events: Mapped[dict[str, Any]] = mapped_column(JSON)
     duration: Mapped[float | None]
+    # measured by codecarbon, null when not measured
+    energy_kwh: Mapped[float | None]
+    emissions_kg: Mapped[float | None]

@@ -3732,6 +3732,16 @@ export function useGetMonitoringMetrics() {
   return { metrics: getAsyncMemoData(getMonitoringMetrics) || null, reFetchMetrics: reFetch };
 }
 
+export function useGetMonitoringUsage(by: 'user' | 'project' | 'kind') {
+  const getMonitoringUsage = useAsyncMemo(async () => {
+    const res = await api.GET('/monitoring/usage', { params: { query: { by } } });
+    if (res.data && !res.error) return res.data;
+    return null;
+  }, [by]);
+
+  return { usage: getAsyncMemoData(getMonitoringUsage) || null };
+}
+
 export function useGetMonitoringData(kind: string) {
   const [fetchTrigger, setFetchTrigger] = useState<boolean>(false);
 

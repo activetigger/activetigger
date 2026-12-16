@@ -15,6 +15,7 @@ from activetigger.datamodels import (
     NewUserModel,
     ProjectModel,
     ProjectSummaryModel,
+    UsageModel,
     UserActivityPointModel,
     UserInDBModel,
     UserModel,
@@ -343,6 +344,10 @@ class Users:
                 total_annotations=total_annotations,
                 gpu_time_seconds=gpu_time,
                 compute_time_seconds=compute_time,
+                usage_by_kind=[
+                    UsageModel(**row)
+                    for row in self.db_manager.monitoring_service.get_usage("kind", username)
+                ],
                 median_annotation_time_seconds=self._median_annotation_gap(times),
                 annotation_activity=self._build_hourly_activity(username, self.ACTIVITY_DAYS),
             )

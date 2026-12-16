@@ -47,7 +47,23 @@ class ActiveTiggerTask(Task, Generic[TInputs]):
     def __call__(self, *args, **kwargs):
         # registry metadata: consumed here, never seen by run()
         self.callback_id = kwargs.pop("callback_id", None)
-        return super().__call__(*args, **kwargs)
+        try:
+            return super().__call__(*args, **kwargs)
+        finally:
+            self._close_timer()
+
+    def _close_timer(self) -> None:
+        """
+        Stop the monitors of the task, also when it failed
+        """
+        try:
+            from activetigger.monitoring import pop_current_timer
+
+            timer = pop_current_timer()
+            if timer is not None:
+                timer.get_events()
+        except Exception as e:
+            print(f"Could not close the timer of task {self.name}: {type(e).__name__}: {e}")
 
     # Progress state is used to monitor state in orchestrator
     def update_progress(self, progress: float, label: str | None = None):

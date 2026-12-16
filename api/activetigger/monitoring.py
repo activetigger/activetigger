@@ -12,8 +12,10 @@ from activetigger.datamodels import (
     MonitoringLanguageModelsModel,
     MonitoringMetricsModel,
     MonitoringQuickModelsModel,
+    UsageModel,
 )
 from activetigger.db.manager import DatabaseManager
+from activetigger.db.monitoring import UsageGroup, extract_emissions
 from activetigger.errors import NotFoundError
 
 
@@ -175,16 +177,29 @@ class EmissionsMonitor:
 
     @property
     def emissions_kg(self) -> float:
-        # 6 decimals: typical small-run emissions are ~1e-6 kg.
-        return round(self._emissions_kg, 6)
+        # 9 decimals: a quick model run is ~1e-7 kg
+        return round(self._emissions_kg, 9)
 
     @property
     def energy_kwh(self) -> float:
-        return round(self._energy_kwh, 6)
+        return round(self._energy_kwh, 9)
 
     @property
     def country_iso_code(self) -> str | None:
         return self._country_iso_code
+
+
+# timer of the task running in this worker process (one task at a time)
+_current_timer: "TaskTimer | None" = None
+
+
+def pop_current_timer() -> "TaskTimer | None":
+    """
+    Detach the timer of the running task, so the worker can close it when the task ends
+    """
+    global _current_timer
+    timer, _current_timer = _current_timer, None
+    return timer
 
 
 class TaskTimer:
@@ -215,10 +230,12 @@ class TaskTimer:
         from activetigger.config import config
 
         self.__emissions_monitor = EmissionsMonitor(
-            enabled=bool(getattr(config, "carbon_enabled", True)),
+            enabled=bool(getattr(config, "carbon_enabled", False)),
             country_iso_code=getattr(config, "carbon_country", None),
         )
         self.__emissions_monitor.start()
+        global _current_timer
+        _current_timer = self
 
     def start(self, step: str) -> None:
         """
@@ -355,10 +372,13 @@ class Monitoring:
             # Merge the events with the additional events
             events.update(additional_events)
 
+        energy_kwh, emissions_kg = extract_emissions(events)
         self.db_manager.monitoring_service.update_process(
             process_name=process_name,
             events=events,
             duration=duration,
+            energy_kwh=energy_kwh,
+            emissions_kg=emissions_kg,
         )
         print(f"Process {process_name} closed in {duration} seconds")
 
@@ -381,6 +401,8 @@ class Monitoring:
                 "project_slug": process.project_slug,
                 "user_name": process.user_name,
                 "duration": process.duration,
+                "energy_kwh": process.energy_kwh,
+                "emissions_kg": process.emissions_kg,
                 "username": process.user_name,
             }
             for process in processes
@@ -403,6 +425,15 @@ class Monitoring:
         else:
             raise NotImplementedError("Not implemented yet")
         return df_processes
+
+    def get_usage(self, group_by: UsageGroup, username: str | None = None) -> list[UsageModel]:
+        """
+        Compute use (count, duration, energy, emissions) by kind, user or project
+        """
+        return [
+            UsageModel(**row)
+            for row in self.db_manager.monitoring_service.get_usage(group_by, username)
+        ]
 
     def get_metrics(self) -> MonitoringMetricsModel:
         """

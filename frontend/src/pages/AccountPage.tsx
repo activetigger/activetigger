@@ -4,6 +4,7 @@ import { AddCredentials } from '../components/forms/AddCredentials';
 import { ChangeEmail } from '../components/forms/ChangeEmail';
 import { ChangePassword } from '../components/forms/ChangePassword';
 import { PageLayout } from '../components/layout/PageLayout';
+import { formatDuration, formatEmissions, formatEnergy } from '../components/UsageTable';
 import { UserActivityChart } from '../components/UserActivityChart';
 import {
   useCurrentUser,
@@ -12,16 +13,6 @@ import {
   useGetUserStatistics,
 } from '../core/api';
 import { useAuth } from '../core/useAuth';
-
-const formatDuration = (seconds: number): string => {
-  if (!seconds || seconds <= 0) return '0s';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.round(seconds % 60);
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
-};
 
 export const AccountPage: FC = () => {
   const { authenticatedUser } = useAuth();
@@ -52,6 +43,11 @@ export const AccountPage: FC = () => {
 
   const activity = userStatistics?.annotation_activity || [];
   const annotationsLast7Days = activity.reduce((sum, point) => sum + point.annotations, 0);
+  // energy is only known for the tasks codecarbon measured
+  const usage = userStatistics?.usage_by_kind ?? [];
+  const energyMeasured = usage.some((u) => u.n_measured > 0);
+  const energyKwh = usage.reduce((sum, u) => sum + u.energy_kwh, 0);
+  const emissionsKg = usage.reduce((sum, u) => sum + u.emissions_kg, 0);
 
   return (
     <PageLayout currentPage="account">
@@ -182,6 +178,14 @@ export const AccountPage: FC = () => {
                       <div className="mb-2">
                         <strong>Compute time:</strong>{' '}
                         {formatDuration(userStatistics.compute_time_seconds)}
+                      </div>
+                      <div className="mb-2">
+                        <strong>Energy (estimate):</strong>{' '}
+                        {energyMeasured ? (
+                          `${formatEnergy(energyKwh)} — ${formatEmissions(emissionsKg)}`
+                        ) : (
+                          <em className="text-muted">not measured on this instance</em>
+                        )}
                       </div>
                     </>
                   ) : (

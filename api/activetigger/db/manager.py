@@ -96,7 +96,28 @@ class DatabaseManager:
                 )
             )
 
+        self._add_monitoring_usage_columns()
+
         self._create_default_users()
+
+    def _add_monitoring_usage_columns(self) -> None:
+        """
+        Add the energy/emissions columns to a monitoring table created before
+        them (create_all never alters a table), then fill them from the events.
+        """
+        columns = {c["name"] for c in inspect(self.engine).get_columns("monitoring")}
+        missing = [c for c in ("energy_kwh", "emissions_kg") if c not in columns]
+        if not missing:
+            return
+        postgres = self.engine.dialect.name == "postgresql"
+        with self.engine.begin() as conn:
+            if postgres:
+                # several uvicorn workers may start at once
+                conn.execute(text("SELECT pg_advisory_xact_lock(1)"))
+            for column in missing:
+                exists = "IF NOT EXISTS " if postgres else ""
+                conn.execute(text(f"ALTER TABLE monitoring ADD COLUMN {exists}{column} FLOAT"))
+        self.monitoring_service.backfill_emissions()
 
     def _retire_legacy_generation_tables(self) -> None:
         """

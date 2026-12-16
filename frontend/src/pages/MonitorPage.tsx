@@ -7,6 +7,7 @@ import { VictoryAxis, VictoryBar, VictoryChart, VictoryTheme, VictoryTooltip } f
 import { SendMessage } from '../components/forms/SendMessage';
 import { PageLayout } from '../components/layout/PageLayout';
 import { ManageMessages } from '../components/ManageMessages';
+import { formatEmissions, formatEnergy, UsageTable } from '../components/UsageTable';
 import {
   useAddSelfAsManager,
   useGetAllProjects,
@@ -14,6 +15,7 @@ import {
   useGetMonitoringActivity,
   useGetMonitoringData,
   useGetMonitoringMetrics,
+  useGetMonitoringUsage,
   useGetServer,
   useGetUserStatistics,
   useRestartQueue,
@@ -96,11 +98,13 @@ function normalizeStats(data: ApiResponse): ModelStats[] {
   });
 }
 
+// values are strings ("FAILED" for a step the task did not finish)
 type ProcessEvent = {
-  start: string;
-  end: string;
-  duration: number;
-  order: number;
+  start?: string;
+  end?: string;
+  duration?: number | string;
+  order?: number | string | null;
+  max_used_gb?: string;
 };
 
 type ProcessRow = {
@@ -112,6 +116,8 @@ type ProcessRow = {
   project_slug: string;
   user_name: string;
   duration: number;
+  energy_kwh: number | null;
+  emissions_kg: number | null;
 };
 
 type Props = {
@@ -119,32 +125,42 @@ type Props = {
 };
 
 export function ProcessTable({ rows }: Props) {
+  // steps of the task; gpu and emissions are measures, shown in their own columns
   const displayAllEvent = (events: Record<string, ProcessEvent>) => {
-    console.log(events);
+    const order = (event: ProcessEvent) => Number(event.order ?? 0) || 0;
     return (
       <ul>
-        {Object.entries(events)
-          .filter((event) => !['start', 'end'].includes(event[0])) // Is meant to disappear, this is to prevent problems with events created before refactor
-          .sort((entryA, entryB) => (entryA[1].order > entryB[1].order ? 1 : 0))
-          .map((entry) => {
-            if (entry[0] == 'global') {
-              const start = new Date(entry[1].start);
-              const end = new Date(entry[1].end);
+        {Object.entries(events || {})
+          .filter(([name]) => !['start', 'end', 'gpu', 'emissions'].includes(name)) // start/end: events created before refactor
+          .sort((a, b) => order(a[1]) - order(b[1]))
+          .map(([name, event]) => {
+            if (name == 'global') {
+              const time = (date?: string) =>
+                date
+                  ? new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  : '?';
               return (
-                <li key={entry[0]}>
-                  {start.getHours()}:{start.getMinutes()} — {end.getHours()}:{end.getMinutes()}
-                </li>
-              );
-            } else {
-              return (
-                <li key={entry[0]}>
-                  {entry[0]} : {Math.round(entry[1].duration * 100) / 100} s
+                <li key={name}>
+                  {time(event.start)} — {time(event.end)}
                 </li>
               );
             }
+            const duration = Number(event.duration);
+            return (
+              <li key={name}>
+                {name} :{' '}
+                {Number.isFinite(duration)
+                  ? `${Math.round(duration * 100) / 100} s`
+                  : 'not finished'}
+              </li>
+            );
           })}
       </ul>
     );
+  };
+  const gpuPeak = (events: Record<string, ProcessEvent>) => {
+    const peak = Number(events?.gpu?.max_used_gb);
+    return Number.isFinite(peak) && peak > 0 ? peak.toFixed(1) : '—';
   };
   return (
     <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -156,6 +172,9 @@ export function ProcessTable({ rows }: Props) {
           <th>User</th>
           <th>Events</th>
           <th>Duration (s)</th>
+          <th>GPU peak (GB)</th>
+          <th>Energy</th>
+          <th>Emissions</th>
         </tr>
       </thead>
       <tbody>
@@ -167,6 +186,9 @@ export function ProcessTable({ rows }: Props) {
             <td>{row.user_name}</td>
             <td>{displayAllEvent(row.events)}</td>
             <td>{row.duration.toFixed(2)}</td>
+            <td>{gpuPeak(row.events)}</td>
+            <td>{row.energy_kwh != null ? formatEnergy(row.energy_kwh) : '—'}</td>
+            <td>{row.emissions_kg != null ? formatEmissions(row.emissions_kg) : '—'}</td>
           </tr>
         ))}
       </tbody>
@@ -290,6 +312,8 @@ export const MonitorPage: FC = () => {
   const { userStatistics, reFetchStatistics } = useGetUserStatistics(currentUser);
   const { metrics } = useGetMonitoringMetrics();
   const { data } = useGetMonitoringData('all');
+  const { usage: usageByUser } = useGetMonitoringUsage('user');
+  const { usage: usageByProject } = useGetMonitoringUsage('project');
   const { allProjects, reFetchAllProjects } = useGetAllProjects();
   const { activity } = useGetMonitoringActivity(7);
   const { addSelfAsManager } = useAddSelfAsManager(reFetchAllProjects);
@@ -530,6 +554,17 @@ export const MonitorPage: FC = () => {
                   </div>
                 )}
                 {<ModelStatsTable rows={normalizeStats(metrics || {})} />}
+                <div className="row my-3">
+                  <div className="col-md-6">
+                    <h3 className="subtitle">Compute use by user</h3>
+                    <UsageTable rows={usageByUser || []} label="User" />
+                  </div>
+                  <div className="col-md-6">
+                    <h3 className="subtitle">Compute use by project</h3>
+                    <UsageTable rows={usageByProject || []} label="Project" />
+                  </div>
+                </div>
+                <h3 className="subtitle">Last processes</h3>
                 {<ProcessTable rows={data as unknown as ProcessRow[]} />}
               </Tab>
               <Tab eventKey="messages" title="Messages">

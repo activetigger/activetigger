@@ -1559,12 +1559,26 @@ class UserActivityPointModel(BaseModel):
     annotations: int
 
 
+class UsageModel(BaseModel):
+    """
+    Completed processes of one kind, user or project (key)
+    """
+
+    key: str
+    n: int
+    duration: float  # seconds
+    n_measured: int  # processes with an energy measure
+    energy_kwh: float
+    emissions_kg: float
+
+
 class UserStatistics(BaseModel):
     username: str
     projects: dict[str, str]
     total_annotations: int = 0
     gpu_time_seconds: float = 0.0
     compute_time_seconds: float = 0.0  # all completed processes, fallback when no GPU
+    usage_by_kind: list[UsageModel] = []
     median_annotation_time_seconds: float | None = None
     annotation_activity: list[UserActivityPointModel] = []
 
