@@ -26,6 +26,23 @@ interface Row {
   text: string;
 }
 
+// cell wrapping its content, scrollable when it exceeds the row height
+const wrappedCell = (content: string) => (
+  <div
+    style={{
+      maxHeight: '100%',
+      width: '100%',
+      whiteSpace: 'wrap',
+      overflowWrap: 'anywhere',
+      overflowY: 'auto',
+      lineHeight: 1.3,
+      userSelect: 'none',
+    }}
+  >
+    {content}
+  </div>
+);
+
 /**
  * Modal listing the wrong predictions of a model, with the possibility to reannotate them
  **/
@@ -121,6 +138,7 @@ export const WrongPredictionsModal: FC<WrongPredictionsModalProps> = ({
       key: 'GS-label',
       resizable: true,
       width: isMultilabel ? 220 : 120,
+      renderCell: (props) => wrappedCell(props.row['GS-label']),
       renderEditCell: canEdit ? renderLabelEditor : undefined,
       editorOptions: isMultilabel ? { commitOnOutsideClick: false } : undefined,
     },
@@ -128,7 +146,8 @@ export const WrongPredictionsModal: FC<WrongPredictionsModalProps> = ({
       name: 'Prediction',
       key: 'prediction',
       resizable: true,
-      width: 120,
+      width: isMultilabel ? 220 : 120,
+      renderCell: (props) => wrappedCell(props.row.prediction),
     },
     {
       name: isImageKind ? 'Image' : 'Text',
