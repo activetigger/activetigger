@@ -2139,10 +2139,12 @@ export function useGetGenerationsFile(projectSlug: string | null) {
           },
           parseAs: 'blob',
         });
-        if (!res.error) {
-          notify({ type: 'success', message: 'Exporting the generation run.' });
-          saveAs(res.data as Blob, 'generations.csv');
+        if (res.error) {
+          notify({ type: 'error', message: 'Could not export the generation run.' });
+          return false;
         }
+        notify({ type: 'success', message: 'Exporting the generation run.' });
+        saveAs(res.data as Blob, 'generations.csv');
         return true;
       }
       return null;

@@ -702,7 +702,7 @@ class GenSandboxRequest(BaseModel):
     Synchronous test of a pipeline on a few elements
     """
 
-    n_elements: int = 5
+    n_elements: int = Field(default=5, ge=1)
     mode: str = "all"  # "all" | "tagged" | "untagged"
     dataset: str = "train"
     scheme: str | None = None
@@ -730,8 +730,8 @@ class GenRunRequest(BaseModel):
 
     dataset: str = "train"
     mode: str = "all"  # "all" | "tagged" | "untagged"
-    n_elements: int | None = None
-    n_workers: int = 1
+    n_elements: int | None = Field(default=None, ge=1)
+    n_workers: int = Field(default=1, ge=1, le=32)
     # sampling scheme for free pipelines (scheme-bound pipelines use theirs)
     scheme: str | None = None
 

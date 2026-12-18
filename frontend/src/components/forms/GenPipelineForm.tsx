@@ -9,6 +9,7 @@ import {
   usePostprocessSteps,
 } from '../../core/api';
 import { useNotifications } from '../../core/notifications';
+import { stepLabel } from '../../core/utils';
 import { GenPipeline, GenPipelineCreate, GenerationParams, PostprocessStep } from '../../types';
 import { AddCredentials } from './AddCredentials';
 
@@ -18,13 +19,8 @@ interface StepSchema {
   required?: string[];
 }
 
-// display names of the steps checking the output against the labels of the scheme
-const SCHEME_STEP_LABELS: Record<string, string> = {
-  exact_match: 'exact_match_with_scheme',
-  fuzzy_match: 'fuzzy_match_with_scheme',
-};
-
-export const stepLabel = (name: string): string => SCHEME_STEP_LABELS[name] || name;
+// steps checking the output against the labels of the scheme
+const isMatchStep = (step: PostprocessStep) => step.name.includes('match');
 
 /**
  * Ordered list of post-treatment steps: add / remove / reorder, with a
@@ -197,12 +193,11 @@ export const GenPipelineForm: FC<{
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelSlug, setModelSlug] = useState(initial?.model_slug ?? '');
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
-  const [steps, setSteps] = useState<PostprocessStep[]>(
-    initial?.postprocess ?? [
-      { name: 'strip', params: {} },
-      { name: 'exact_match', params: { ignore_case: true } },
-    ],
-  );
+  // free generation has no codebook: the matching steps only exist with a scheme
+  const [steps, setSteps] = useState<PostprocessStep[]>(() => {
+    const initialSteps = initial?.postprocess ?? [{ name: 'strip', params: {} }];
+    return schemeName === '' ? initialSteps.filter((s) => !isMatchStep(s)) : initialSteps;
+  });
   // what the model must output for the matching steps to succeed
   const currentScheme = usableSchemes.find((s) => s.name === schemeName);
   const multilabel = currentScheme?.kind === 'multilabel';
@@ -229,14 +224,25 @@ export const GenPipelineForm: FC<{
       if (!genCredentials.some((c) => c.id === credentialsId)) setCredentialsId(null);
   }, [genCredentials, credentialsId]);
 
-  // fetch the models exposed by the selected credentials
+  // fetch the models exposed by the selected credentials (once known to be available)
+  const credentialsAvailable =
+    credentialsId !== null && (genCredentials || []).some((c) => c.id === credentialsId);
   useEffect(() => {
     setAvailableModels([]);
-    if (credentialsId === null) return;
+    if (credentialsId === null || !credentialsAvailable) return;
+    // the answer of credentials selected before is ignored
+    let current = true;
     getCredentialsModels(credentialsId)
-      .then(setAvailableModels)
-      .catch((e) => notify({ type: 'warning', message: `Could not list models: ${e.message}` }));
-  }, [credentialsId, notify]);
+      .then((models) => {
+        if (current) setAvailableModels(models);
+      })
+      .catch((e) => {
+        if (current) notify({ type: 'warning', message: `Could not list models: ${e.message}` });
+      });
+    return () => {
+      current = false;
+    };
+  }, [credentialsId, credentialsAvailable, notify]);
 
   const setParam = (key: keyof GenerationParams, raw: string) => {
     setParameters((prev) => ({ ...prev, [key]: raw === '' ? null : Number(raw) }));
@@ -300,9 +306,14 @@ export const GenPipelineForm: FC<{
           value={schemeName}
           onChange={(e) => {
             setSchemeName(e.target.value);
-            // free generation has no codebook to match
-            if (e.target.value === '')
-              setSteps((prev) => prev.filter((s) => !s.name.includes('match')));
+            // free generation has no codebook to match; a scheme needs a matching step
+            if (e.target.value === '') setSteps((prev) => prev.filter((s) => !isMatchStep(s)));
+            else
+              setSteps((prev) =>
+                prev.some(isMatchStep)
+                  ? prev
+                  : [...prev, { name: 'exact_match', params: { ignore_case: true } }],
+              );
           }}
         >
           <option value="">Free generation (no scheme)</option>
@@ -321,9 +332,11 @@ export const GenPipelineForm: FC<{
           <select
             className="form-select"
             value={credentialsId === null ? '' : String(credentialsId)}
-            onChange={(e) =>
-              setCredentialsId(e.target.value === '' ? null : Number(e.target.value))
-            }
+            onChange={(e) => {
+              setCredentialsId(e.target.value === '' ? null : Number(e.target.value));
+              // the model belongs to the endpoint of the previous credentials
+              setModelSlug('');
+            }}
           >
             <option value="">Select credentials</option>
             {(genCredentials || []).map((c) => (
@@ -382,23 +395,7 @@ export const GenPipelineForm: FC<{
       </div>
 
       <div className="mb-2">
-        <label className="form-label">Generation parameters (empty = provider default)</label>
         <div className="d-flex flex-wrap align-items-end">
-          {numberParam('temperature', 'Temperature')}
-          {numberParam('max_tokens', 'Max tokens', 1)}
-          {numberParam('seed', 'Seed', 1)}
-          <div className="me-3">
-            <label className="d-flex align-items-center gap-1 mb-2">
-              <input
-                type="checkbox"
-                checked={parameters.thinking === true}
-                onChange={(e) =>
-                  setParameters((prev) => ({ ...prev, thinking: e.target.checked ? true : null }))
-                }
-              />
-              thinking
-            </label>
-          </div>
           <button
             type="button"
             className="btn btn-link btn-sm mb-2"
@@ -408,10 +405,32 @@ export const GenPipelineForm: FC<{
           </button>
         </div>
         {showAdvanced && (
-          <div className="d-flex flex-wrap align-items-end">
-            {numberParam('top_p', 'Top-p')}
-            {numberParam('presence_penalty', 'Presence penalty')}
-            {numberParam('frequency_penalty', 'Frequency penalty')}
+          <div>
+            <label className="form-label">Generation parameters (empty = provider default)</label>
+            <div className="d-flex flex-wrap align-items-end">
+              {numberParam('temperature', 'Temperature')}
+              {numberParam('max_tokens', 'Max tokens', 1)}
+              {numberParam('seed', 'Seed', 1)}
+              <div className="me-3">
+                <label className="d-flex align-items-center gap-1 mb-2">
+                  <input
+                    type="checkbox"
+                    checked={parameters.thinking === true}
+                    onChange={(e) =>
+                      setParameters((prev) => ({
+                        ...prev,
+                        thinking: e.target.checked ? true : null,
+                      }))
+                    }
+                  />
+                  thinking
+                </label>
+              </div>
+
+              {numberParam('top_p', 'Top-p')}
+              {numberParam('presence_penalty', 'Presence penalty')}
+              {numberParam('frequency_penalty', 'Frequency penalty')}
+            </div>
           </div>
         )}
       </div>

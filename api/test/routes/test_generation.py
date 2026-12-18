@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from activetigger.config import config
+from activetigger.generations import Generations
 from test.utils import add_label, create_project, create_scheme, create_user, delete_project
 
 # nothing listens there: connection is refused instantly, so the test call
@@ -97,7 +98,9 @@ def test_generate_credentials(client: TestClient, superuser_headers: dict[str, s
     assert r.status_code == 404
 
 
-def test_generate_pipelines(client: TestClient, superuser_headers: dict[str, str]) -> None:
+def test_generate_pipelines(
+    client: TestClient, superuser_headers: dict[str, str], monkeypatch
+) -> None:
     """
     Testing pipeline creation/validation/listing, postprocess preview,
     sandbox behaviour on a dead endpoint, and deletions.
@@ -199,28 +202,22 @@ def test_generate_pipelines(client: TestClient, superuser_headers: dict[str, str
         assert all("[[dataset_guid]]" not in row["prompt"] for row in sandbox["rows"])
         assert all("source " in row["prompt"] for row in sandbox["rows"])
 
-        # run on the dataset: queued task, status flipped by the orchestrator
+        # run on the dataset: the dead endpoint fails every call, the run is an
+        # error (the task runs eagerly in tests, so the route reports it)
         r = client.post(
             f"/api/generate/pipelines/{pipeline_id}/start?project_slug={project_slug}",
             headers=superuser_headers,
             json={"n_elements": 2},
         )
-        assert r.status_code == 200, r.text
-        run_id = r.json()
+        assert r.status_code == 500
+        assert "generation calls failed" in r.json()["detail"]
 
-        runs = []
-        for _ in range(60):
-            r = client.get(
-                f"/api/generate/runs?project_slug={project_slug}", headers=superuser_headers
-            )
-            runs = r.json()
-            if runs and runs[0]["status"] != "running":
-                break
-            time.sleep(1)
+        r = client.get(f"/api/generate/runs?project_slug={project_slug}", headers=superuser_headers)
+        runs = r.json()
         assert len(runs) == 1
-        assert runs[0]["id"] == run_id
-        assert runs[0]["status"] == "done"
-        # the dead endpoint fails every element: rows are kept with the error
+        run_id = runs[0]["id"]
+        assert runs[0]["status"] == "error"
+        # rows are kept with the error
         assert runs[0]["n_elements"] == 2
         assert runs[0]["n_na"] == 2
 
@@ -260,7 +257,8 @@ def test_generate_pipelines(client: TestClient, superuser_headers: dict[str, str
 
         # full-dataset run (no limit, mode all): the task reads the project
         # train file directly instead of a written sample, and must not
-        # delete it once done
+        # delete it once done (the model answers, with no label of the scheme)
+        monkeypatch.setattr(Generations, "generate", lambda *args, **kwargs: "not a label")
         r = client.post(
             f"/api/generate/pipelines/{pipeline_id}/start?project_slug={project_slug}",
             headers=superuser_headers,

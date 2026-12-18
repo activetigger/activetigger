@@ -632,3 +632,41 @@ export const skipScores = (mode: 'validation' | 'test', hasValid: boolean): stri
     ? [...train, 'outofsample_scores', 'test_scores']
     : [...train, 'valid_scores', 'test_scores'];
 };
+
+export const formatDuration = (seconds: number): string => {
+  if (!seconds || seconds <= 0) return '0s';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.round(seconds % 60);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+};
+
+const scaled = (value: number, units: [number, string][]): string => {
+  if (!value || value <= 0) return `0 ${units[units.length - 1][1]}`;
+  const [factor, unit] = units.find(([f]) => value * f >= 1) ?? units[units.length - 1];
+  return `${Number((value * factor).toPrecision(3))} ${unit}`;
+};
+
+export const formatEnergy = (kwh: number): string =>
+  scaled(kwh, [
+    [1, 'kWh'],
+    [1e3, 'Wh'],
+    [1e6, 'mWh'],
+  ]);
+
+export const formatEmissions = (kg: number): string =>
+  scaled(kg, [
+    [1, 'kg CO₂eq'],
+    [1e3, 'g CO₂eq'],
+    [1e6, 'mg CO₂eq'],
+  ]);
+
+// display names of the post-treatment steps checking the output against the scheme labels
+const SCHEME_STEP_LABELS: Record<string, string> = {
+  exact_match: 'exact_match_with_scheme',
+  fuzzy_match: 'fuzzy_match_with_scheme',
+};
+
+export const stepLabel = (name: string): string => SCHEME_STEP_LABELS[name] || name;

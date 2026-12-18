@@ -4,7 +4,6 @@ import { AddCredentials } from '../components/forms/AddCredentials';
 import { ChangeEmail } from '../components/forms/ChangeEmail';
 import { ChangePassword } from '../components/forms/ChangePassword';
 import { PageLayout } from '../components/layout/PageLayout';
-import { formatDuration, formatEmissions, formatEnergy } from '../components/UsageTable';
 import { UserActivityChart } from '../components/UserActivityChart';
 import {
   useCurrentUser,
@@ -13,6 +12,7 @@ import {
   useGetUserStatistics,
 } from '../core/api';
 import { useAuth } from '../core/useAuth';
+import { formatDuration, formatEmissions, formatEnergy } from '../core/utils';
 
 export const AccountPage: FC = () => {
   const { authenticatedUser } = useAuth();

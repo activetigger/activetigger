@@ -142,18 +142,26 @@ class EmissionsMonitor:
                 # require network at task start, which we want to avoid.
                 kwargs["country_iso_code"] = "FRA"
             self._tracker = OfflineEmissionsTracker(**kwargs)
-            self._tracker.start()
+            self._raw_call("start")
             self._available = True
         except Exception as e:
             print(f"[EmissionsMonitor] failed to start tracker: {type(e).__name__}: {e}")
             self._tracker = None
             self._available = False
 
+    def _raw_call(self, name: str):
+        """
+        Call a tracker method without the codecarbon wrapper that swallows its errors
+        """
+        method = getattr(self._tracker, name)
+        raw = getattr(method, "__wrapped__", None)
+        return raw(self._tracker) if raw is not None else method()
+
     def stop(self) -> float:
         if self._tracker is None:
             return self._emissions_kg
         try:
-            emissions = self._tracker.stop()
+            emissions = self._raw_call("stop")
             if emissions is not None:
                 self._emissions_kg = float(emissions)
             data = getattr(self._tracker, "final_emissions_data", None)

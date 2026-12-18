@@ -2281,8 +2281,10 @@ class Project:
         )
         # the decrypted key goes to the worker through a file, never the broker
         path_secret = path_output.with_name(path_output.stem + "_key")
-        path_secret.write_text(api_key)
-        path_secret.chmod(0o600)
+        with os.fdopen(
+            os.open(path_secret, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w"
+        ) as f:
+            f.write(api_key)
         try:
             self.task_registry.start_task(
                 GenerateCallTask.name,

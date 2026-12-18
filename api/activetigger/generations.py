@@ -4,6 +4,7 @@ Generative pipelines manager
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, cast
 from uuid import uuid4
@@ -50,6 +51,10 @@ if TYPE_CHECKING:
 
 # subdirectory of the project directory where run outputs are stored
 GENERATIONS_DIR = "generations"
+# prefix of the error of a row whose completion call failed
+GENERATION_FAILED = "generation failed"
+# seconds per call in the sandbox, below the usual proxy deadline
+SANDBOX_TIMEOUT = 45
 
 
 class PostprocessNA(Exception):
@@ -174,7 +179,8 @@ def _step_fuzzy_match(
         else:
             distances = [(Levenshtein.distance(candidate, la), la) for la in labels]
         best_distance, best_label = min(distances)
-        if best_distance > params.max_distance:
+        # a short label is within max_distance of anything
+        if best_distance > params.max_distance or best_distance >= len(best_label):
             raise PostprocessNA(
                 f"output '{_shorten(candidate)}' is at distance {best_distance} "
                 "from the closest label"
@@ -233,6 +239,8 @@ class Generations:
             self.path.mkdir(exist_ok=True)
         self.task_registry = task_registry
         self.generations_service = db_manager.generations_service
+        # NA count of the closed runs (their output file does not change)
+        self._n_na: dict[int, int] = {}
         self.recover_orphan_runs()
 
     def _computing(self) -> "list[TaskComputing[GenerateCallTaskInputs]]":
@@ -371,9 +379,16 @@ class Generations:
         """
         Delete a pipeline, its runs and their files
         """
-        for run in self.generations_service.get_runs(self.project_slug):
-            if run.pipeline_id == pipeline_id:
-                self._delete_run_files(Path(run.path))
+        runs = [
+            run
+            for run in self.generations_service.get_runs(self.project_slug)
+            if run.pipeline_id == pipeline_id
+        ]
+        if any(run.status == "running" for run in runs):
+            raise Exception("A run of this pipeline is still computing: stop the process first")
+        for run in runs:
+            self._delete_run_files(Path(run.path))
+            self._n_na.pop(run.id, None)
         self.generations_service.delete_pipeline(self.project_slug, pipeline_id)
 
     def load_pipeline(
@@ -401,16 +416,20 @@ class Generations:
         labels: list[str] | None,
         cols_context: list[str],
         multilabel: bool = False,
+        timeout: float = 120,
     ) -> GeneratedRow:
         """
         Run the full pipeline on one element
         """
         prompt = Generations.render_prompt(prompt_template, row, cols_context)
         try:
-            raw = Generations.generate(prompt, model_slug, params, endpoint, api_key)
+            raw = Generations.generate(prompt, model_slug, params, endpoint, api_key, timeout)
         except Exception as e:
             return GeneratedRow(
-                element_id=element_id, prompt=prompt, raw="", error=f"generation failed: {e}"
+                element_id=element_id,
+                prompt=prompt,
+                raw="",
+                error=f"{GENERATION_FAILED}: {e}",
             )
         predicted, error = Generations.apply_postprocess(raw, steps, labels, multilabel)
         return GeneratedRow(
@@ -429,8 +448,10 @@ class Generations:
         Run a pipeline synchronously on a few elements; nothing is stored
         """
         pipeline, params, steps, api_key = self.load_pipeline(pipeline_id)
-        rows = [
-            self.run_on_row(
+
+        def run(item) -> GeneratedRow:
+            element_id, row = item
+            return self.run_on_row(
                 row,
                 str(element_id),
                 pipeline.prompt,
@@ -442,9 +463,12 @@ class Generations:
                 labels,
                 cols_context,
                 multilabel,
+                timeout=SANDBOX_TIMEOUT,
             )
-            for element_id, row in df.iterrows()
-        ]
+
+        # in parallel: the request lasts one call, not their sum
+        with ThreadPoolExecutor(max_workers=max(1, len(df))) as executor:
+            rows = list(executor.map(run, df.iterrows()))
         return GenSandboxOut(rows=rows, n_na=sum(1 for r in rows if r.predicted is None))
 
     @staticmethod
@@ -490,11 +514,11 @@ class Generations:
         """
         outs = []
         for run in self.generations_service.get_runs(self.project_slug):
-            n_na = None
-            if run.status in ("done", "interrupted"):
+            n_na = self._n_na.get(run.id)
+            if n_na is None and run.status != "running":
                 try:
                     predicted = pd.read_parquet(run.path, columns=["predicted"])["predicted"]
-                    n_na = int(predicted.isna().sum())
+                    n_na = self._n_na[run.id] = int(predicted.isna().sum())
                 except Exception:
                     pass
             outs.append(
@@ -559,6 +583,17 @@ class Generations:
             status = "interrupted" if n_rows else "error"
         self.generations_service.update_run_status(run_id, status, n_rows or None)
 
+    def close_if_running(self, run_id: int, status: str | None = None) -> None:
+        """
+        Close a run its task left "running" (killed or lost: no failure hook ran)
+        """
+        try:
+            run = self.generations_service.get_run(self.project_slug, run_id)
+        except Exception:
+            return
+        if run.status == "running":
+            self.close_unfinished_run(run_id, status)
+
     @staticmethod
     def _delete_run_files(path_output: Path) -> None:
         """
@@ -577,6 +612,7 @@ class Generations:
         if run.status == "running":
             raise Exception("This run is still computing: stop the process first")
         self._delete_run_files(Path(run.path))
+        self._n_na.pop(run_id, None)
         self.generations_service.delete_run(self.project_slug, run_id)
 
     def recover_orphan_runs(self) -> None:
@@ -590,9 +626,9 @@ class Generations:
                 self.close_unfinished_run(run.id)
 
     @staticmethod
-    def _client(endpoint: str, api_key: str) -> openai.OpenAI:
+    def _client(endpoint: str, api_key: str, timeout: float = 120) -> openai.OpenAI:
         # some servers (eg. a local vllm or ollama) accept any non-empty key
-        return openai.OpenAI(base_url=endpoint, api_key=api_key or "EMPTY", timeout=120)
+        return openai.OpenAI(base_url=endpoint, api_key=api_key or "EMPTY", timeout=timeout)
 
     @staticmethod
     def list_models(endpoint: str, api_key: str) -> list[str]:
@@ -619,6 +655,7 @@ class Generations:
         params: GenerationParams,
         endpoint: str,
         api_key: str,
+        timeout: float = 120,
     ) -> str:
         """
         One completion call, sending only the parameters that are set
@@ -633,7 +670,7 @@ class Generations:
         if params.thinking is not None:
             # understood by reasoning models, ignored by most other servers
             options["reasoning_effort"] = "medium" if params.thinking else "minimal"
-        client = Generations._client(endpoint, api_key)
+        client = Generations._client(endpoint, api_key, timeout)
         messages: Any = [{"role": "user", "content": prompt}]
         try:
             # the SDK overloads reject a **dict of user-chosen parameters

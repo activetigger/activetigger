@@ -7,7 +7,7 @@ import { VictoryAxis, VictoryBar, VictoryChart, VictoryTheme, VictoryTooltip } f
 import { SendMessage } from '../components/forms/SendMessage';
 import { PageLayout } from '../components/layout/PageLayout';
 import { ManageMessages } from '../components/ManageMessages';
-import { formatEmissions, formatEnergy, UsageTable } from '../components/UsageTable';
+import { UsageTable } from '../components/UsageTable';
 import {
   useAddSelfAsManager,
   useGetAllProjects,
@@ -23,7 +23,7 @@ import {
   useUsers,
 } from '../core/api';
 import { useAuth } from '../core/useAuth';
-import { displayTime } from '../core/utils';
+import { displayTime, formatEmissions, formatEnergy } from '../core/utils';
 
 interface Computation {
   unique_id: string;

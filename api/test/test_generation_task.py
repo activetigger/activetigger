@@ -48,11 +48,31 @@ def test_generate_call_writes_the_run(tmp_path, monkeypatch):
 
 
 def test_generate_call_stopped_keeps_the_rows(tmp_path, monkeypatch):
-    calls = iter([False, True])
-    path_output, call = _run(tmp_path, monkeypatch, lambda: next(calls, True))
+    path_output, call = _run(tmp_path, monkeypatch, lambda: True)
     with pytest.raises(TaskRevokedError):
         call()
-    assert len(pd.read_parquet(path_output)) == 1
+    # the calls already sent are kept, the others never start
+    assert 1 <= len(pd.read_parquet(path_output)) <= 2
+
+
+def _failed(element_id) -> GeneratedRow:
+    return GeneratedRow(element_id=element_id, prompt="p", raw="", error="generation failed: 401")
+
+
+def test_generate_call_all_failed_is_an_error(tmp_path, monkeypatch):
+    path_output, call = _run(tmp_path, monkeypatch, lambda: False)
+    monkeypatch.setattr(Generations, "run_on_row", lambda row, eid, *a: _failed(eid))
+    with pytest.raises(Exception, match="All 3 generation calls failed"):
+        call()
+    assert len(pd.read_parquet(path_output)) == 3
+
+
+def test_generate_call_stops_on_consecutive_failures(tmp_path, monkeypatch):
+    monkeypatch.setattr("task_manager.tasks.generate_call.MAX_CONSECUTIVE_FAILURES", 2)
+    path_output, call = _run(tmp_path, monkeypatch, lambda: False)
+    monkeypatch.setattr(Generations, "run_on_row", lambda row, eid, *a: _failed(eid))
+    with pytest.raises(Exception, match="consecutive failed calls"):
+        call()
 
 
 def _generations(path_output) -> tuple[Generations, MagicMock]:

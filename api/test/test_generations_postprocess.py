@@ -135,6 +135,13 @@ def test_fuzzy_match_too_far_is_na():
     assert "distance" in error
 
 
+def test_fuzzy_match_short_labels_do_not_match_anything():
+    steps = [{"name": "fuzzy_match", "params": {"max_distance": 2}}]
+    predicted, error = apply("D", steps, ["A", "B", "C"])
+    assert predicted is None
+    assert "distance" in error
+
+
 def test_regex_assign_match_stops_the_pipe():
     steps = [
         {

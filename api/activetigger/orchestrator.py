@@ -693,6 +693,14 @@ class Orchestrator:
                             )
                         except Exception as e:
                             print(f"Could not delete model after {event.reason} {ct.kind}: {e}")
+
+                #  generation lifecycle: a killed/lost run never ran its failure hook
+                elif ct.kind == "generation" and ct.project_slug:
+                    project = self.projects.get(ct.project_slug)
+                    if project is not None:
+                        project.generations.close_if_running(
+                            ct.inputs.run_id, "interrupted" if event.reason == "stopped" else None
+                        )
                 # Surface the error
 
             #  a stopped task just stops; a failed one alerts the user who launched it

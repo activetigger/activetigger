@@ -28,6 +28,7 @@ export const ImportPredictionImages: FC<ImportPredictionImagesProps> = ({
   const predict = usePredictOnDataset();
   const { notify } = useNotifications();
   const [file, setFile] = useState<File | null>(null);
+  const [launched, setLaunched] = useState(0);
   const [phase, setPhase] = useState<'uploading' | 'queuing' | null>(null);
 
   const onSubmit = async () => {
@@ -48,6 +49,7 @@ export const ImportPredictionImages: FC<ImportPredictionImagesProps> = ({
         'image',
       );
       setFile(null);
+      setLaunched((k) => k + 1);
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error);
       notify({
@@ -95,7 +97,7 @@ export const ImportPredictionImages: FC<ImportPredictionImagesProps> = ({
           type="file"
           accept=".zip"
           // reset the input once the prediction is launched
-          key={file ? 'selected' : 'empty'}
+          key={launched}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
         {file && (

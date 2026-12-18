@@ -1,37 +1,8 @@
 import { FC } from 'react';
+import { formatDuration, formatEmissions, formatEnergy } from '../core/utils';
 import { components } from '../generated/openapi';
 
 type Usage = components['schemas']['UsageModel'];
-
-export const formatDuration = (seconds: number): string => {
-  if (!seconds || seconds <= 0) return '0s';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.round(seconds % 60);
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
-};
-
-const scaled = (value: number, units: [number, string][]): string => {
-  if (!value || value <= 0) return `0 ${units[units.length - 1][1]}`;
-  const [factor, unit] = units.find(([f]) => value * f >= 1) ?? units[units.length - 1];
-  return `${Number((value * factor).toPrecision(3))} ${unit}`;
-};
-
-export const formatEnergy = (kwh: number): string =>
-  scaled(kwh, [
-    [1, 'kWh'],
-    [1e3, 'Wh'],
-    [1e6, 'mWh'],
-  ]);
-
-export const formatEmissions = (kg: number): string =>
-  scaled(kg, [
-    [1, 'kg CO₂eq'],
-    [1e3, 'g CO₂eq'],
-    [1e6, 'mg CO₂eq'],
-  ]);
 
 // energy and emissions only exist for the tasks codecarbon measured
 const measured = (usage: Usage, value: string) =>

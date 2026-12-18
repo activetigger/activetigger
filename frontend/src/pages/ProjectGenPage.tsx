@@ -1,11 +1,11 @@
-import { FC, useEffect, useMemo, useState } from 'react';
+import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Tab, Tabs } from 'react-bootstrap';
 import DataGrid, { Column } from 'react-data-grid';
 import { FaDownload, FaPlusCircle, FaRegTrashAlt } from 'react-icons/fa';
 import { HiOutlineSparkles } from 'react-icons/hi';
 import { useParams } from 'react-router-dom';
 import PulseLoader from 'react-spinners/PulseLoader';
-import { GenPipelineForm, stepLabel } from '../components/forms/GenPipelineForm';
+import { GenPipelineForm } from '../components/forms/GenPipelineForm';
 import { ProjectPageLayout } from '../components/layout/ProjectPageLayout';
 import { ModelsPillDisplay } from '../components/ModelsPillDisplay';
 import {
@@ -21,7 +21,7 @@ import {
 } from '../core/api';
 import { useAppContext } from '../core/useAppContext';
 import { useAuth } from '../core/useAuth';
-import { readProgress } from '../core/utils';
+import { readProgress, stepLabel } from '../core/utils';
 import { GeneratedRow, GenPipeline } from '../types';
 
 interface GeneratedTableRow {
@@ -75,7 +75,7 @@ export const GenPage: FC = () => {
   const { projectName } = useParams() as { projectName: string };
   const { authenticatedUser } = useAuth();
   const {
-    appContext: { currentProject },
+    appContext: { currentProject, currentScheme },
   } = useAppContext();
 
   // pipelines
@@ -134,20 +134,38 @@ export const GenPage: FC = () => {
     if (!isGenerating) setRunsRefresh((k) => k + 1);
   }, [isGenerating]);
 
+  // a run can end between two project states, or belong to another user
+  const hasRunningRun = (genRuns || []).some((run) => run.status === 'running');
+  useEffect(() => {
+    if (!hasRunningRun) return;
+    const interval = setInterval(() => setRunsRefresh((k) => k + 1), 3000);
+    return () => clearInterval(interval);
+  }, [hasRunningRun]);
+
   // the sandbox results belong to the selected pipeline
+  const currentPipelineRef = useRef(currentPipelineName);
+  currentPipelineRef.current = currentPipelineName;
   useEffect(() => {
     setSandboxRows(null);
+    setSandboxLoading(false);
   }, [currentPipelineName]);
+
+  // free pipelines sample tagged / untagged elements against the scheme in use
+  const freeSamplingScheme =
+    currentPipeline && !currentPipeline.scheme_name ? currentScheme || null : null;
 
   const runSandbox = async () => {
     if (!currentPipeline) return;
+    const pipelineName = currentPipeline.name;
     setSandboxLoading(true);
     setSandboxRows(null);
     const result = await sandboxGenPipeline(currentPipeline.id, {
-      n_elements: sandboxN,
+      n_elements: Math.min(10, Math.max(1, sandboxN || 1)),
       mode: 'all',
       dataset: 'train',
     });
+    // another pipeline was selected meanwhile
+    if (currentPipelineRef.current !== pipelineName) return;
     setSandboxLoading(false);
     if (result) {
       setSandboxRows(result.rows);
@@ -162,7 +180,8 @@ export const GenPage: FC = () => {
       dataset: runDataset,
       mode: wholeDataset ? 'all' : runMode,
       n_elements: wholeDataset || runN === '' ? null : Number(runN),
-      n_workers: runWorkers,
+      n_workers: Math.min(10, Math.max(1, runWorkers || 1)),
+      scheme: freeSamplingScheme,
     });
     if (started !== null) setRunsRefresh((k) => k + 1);
   };
@@ -378,6 +397,9 @@ export const GenPage: FC = () => {
                           <option value="tagged">tagged</option>
                           <option value="untagged">untagged</option>
                         </select>
+                        {freeSamplingScheme && runMode !== 'all' && runDataset !== 'all' && (
+                          <div className="form-text">in scheme {freeSamplingScheme}</div>
+                        )}
                       </div>
                       <div>
                         <label className="form-label mb-0" htmlFor="run-n">
@@ -467,7 +489,12 @@ export const GenPage: FC = () => {
                           <td className="text-end">
                             <button
                               className="btn btn-sm btn-outline-primary me-1"
-                              disabled={run.status !== 'done'}
+                              disabled={
+                                run.status !== 'done' ||
+                                // free pipelines have no codebook to build a scheme from
+                                !(pipelines || []).find((p) => p.id === run.pipeline_id)
+                                  ?.scheme_name
+                              }
                               onClick={() => {
                                 setNewSchemeName('');
                                 setRunToConvert(run.id);
@@ -522,7 +549,10 @@ export const GenPage: FC = () => {
               className="btn btn-primary mt-2"
               disabled={!newSchemeName}
               onClick={async () => {
-                if (runToConvert !== null && (await convertGenRun(runToConvert, newSchemeName))) {
+                if (
+                  runToConvert !== null &&
+                  (await convertGenRun(runToConvert, newSchemeName)) !== null
+                ) {
                   setRunToConvert(null);
                 }
               }}

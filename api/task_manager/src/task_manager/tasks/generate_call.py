@@ -1,9 +1,10 @@
 import json
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Callable, Hashable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 import pandas as pd
+import pyarrow.parquet
 from activetigger.datamodels import GeneratedRow, GenerationParams, PostprocessStep
 from celery.exceptions import TaskRevokedError
 
@@ -12,6 +13,8 @@ from task_manager.active_tigger_task import UpdateProgressMethod
 # Flush results to a recovery file every N rows so a crash loses at most
 # FLUSH_EVERY - 1 paid generations instead of the whole batch.
 FLUSH_EVERY = 10
+# a dead endpoint or a wrong key fails every call: stop instead of going through the dataset
+MAX_CONSECUTIVE_FAILURES = 20
 
 
 def _flush_to_jsonl(path_jsonl: Path, chunk: list[GeneratedRow]) -> None:
@@ -45,16 +48,22 @@ def generate_call(
     Returns (n_elements, n_na).
     """
     # imported here: activetigger.generations is also loaded by the API with the tasks
-    from activetigger.generations import Generations
+    from activetigger.generations import GENERATION_FAILED, Generations
 
     path_jsonl = path_output.with_suffix(".jsonl")
+    n_workers = max(1, int(n_workers))
     results: list[GeneratedRow] = []
     last_flushed = 0
     interrupted = False
-    items = list(pd.read_parquet(path_input).iterrows())
-    total = len(items)
+    failures = 0  # consecutive failed calls
+    # only the columns of the prompt: the input can be the complete dataset
+    available = pyarrow.parquet.read_schema(path_input).names
+    columns = [c for c in dict.fromkeys(["text", *cols_context]) if c in available]
+    df = pd.read_parquet(path_input, columns=columns)
+    total = len(df)
+    items = df.iterrows()
 
-    def process_row(element_id, row) -> GeneratedRow:
+    def process_row(element_id: Hashable, row: pd.Series) -> GeneratedRow:
         return Generations.run_on_row(
             row,
             str(element_id),
@@ -69,26 +78,51 @@ def generate_call(
             multilabel,
         )
 
+    def collect(row: GeneratedRow) -> None:
+        nonlocal failures
+        results.append(row)
+        failed = row.error is not None and row.error.startswith(GENERATION_FAILED)
+        failures = failures + 1 if failed else 0
+
     try:
         update_progress(0)
-        with ThreadPoolExecutor(max_workers=max(1, int(n_workers))) as executor:
-            futures = [executor.submit(process_row, eid, row) for eid, row in items]
+        with ThreadPoolExecutor(max_workers=n_workers) as executor:
+            pending: set[Future] = set()
             try:
-                for future in as_completed(futures):
-                    if is_aborted is not None and is_aborted():
-                        interrupted = True
-                        for f in futures:
-                            f.cancel()
+                while True:
+                    # a bounded window of calls, not one future per element
+                    while len(pending) < 2 * n_workers:
+                        item = next(items, None)
+                        if item is None:
+                            break
+                        element_id, row = item
+                        pending.add(executor.submit(process_row, element_id, row))
+                    if not pending:
                         break
-                    results.append(future.result())
+                    done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        collect(future.result())
                     update_progress(int((len(results) / total) * 100))
                     if len(results) - last_flushed >= FLUSH_EVERY:
                         _flush_to_jsonl(path_jsonl, results[last_flushed:])
                         last_flushed = len(results)
-            except Exception:
-                for f in futures:
-                    f.cancel()
-                raise
+                    if failures >= MAX_CONSECUTIVE_FAILURES:
+                        raise Exception(
+                            f"Generation stopped after {failures} consecutive failed calls: "
+                            f"{results[-1].error}"
+                        )
+                    if is_aborted is not None and is_aborted():
+                        interrupted = True
+                        break
+            finally:
+                for future in pending:
+                    future.cancel()
+        # calls already sent when the run stopped are paid for: keep their answers
+        for future in pending:
+            if future.done() and not future.cancelled() and future.exception() is None:
+                collect(future.result())
+        if results and failures == len(results) and not interrupted:
+            raise Exception(f"All {failures} generation calls failed: {results[-1].error}")
     finally:
         # keep what was generated, whether the run completed, failed or was stopped
         if results:

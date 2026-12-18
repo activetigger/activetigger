@@ -35,7 +35,7 @@ def monitor(tmp_path) -> Monitoring:
     class _Manager:
         monitoring_service = MonitoringService(session_maker)
 
-    return Monitoring(_Manager())  # type: ignore[arg-type]
+    return Monitoring(_Manager())  # ty: ignore[invalid-argument-type]
 
 
 def _run(monitor: Monitoring, name: str, kind: str, user: str, events: dict | None) -> None:
