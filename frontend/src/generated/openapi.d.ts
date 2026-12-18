@@ -3736,7 +3736,7 @@ export interface components {
     /** GenSandboxOut */
     GenSandboxOut: {
       /** Rows */
-      rows: components['schemas']['GeneratedRow'][];
+      rows: components['schemas']['GenSandboxRow'][];
       /** N Na */
       n_na: number;
     };
@@ -3764,10 +3764,10 @@ export interface components {
       scheme?: string | null;
     };
     /**
-     * GeneratedRow
-     * @description Output of a pipeline on one element (sandbox row / parquet row)
+     * GenSandboxRow
+     * @description Sandbox row, with the text of the element
      */
-    GeneratedRow: {
+    GenSandboxRow: {
       /** Element Id */
       element_id: string;
       /** Prompt */
@@ -3778,6 +3778,8 @@ export interface components {
       predicted?: string | null;
       /** Error */
       error?: string | null;
+      /** Text */
+      text?: string | null;
     };
     /**
      * GenerationComputingOut

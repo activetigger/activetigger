@@ -86,7 +86,7 @@ export type GenRun = components['schemas']['GenRunOut'];
 export type GenRunRequest = components['schemas']['GenRunRequest'];
 export type GenSandboxRequest = components['schemas']['GenSandboxRequest'];
 export type GenSandboxOut = components['schemas']['GenSandboxOut'];
-export type GeneratedRow = components['schemas']['GeneratedRow'];
+export type GenSandboxRow = components['schemas']['GenSandboxRow'];
 
 export type ProjectUpdateModel = components['schemas']['ProjectUpdateModel'];
 

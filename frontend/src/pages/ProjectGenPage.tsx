@@ -22,10 +22,11 @@ import {
 import { useAppContext } from '../core/useAppContext';
 import { useAuth } from '../core/useAuth';
 import { readProgress, stepLabel } from '../core/utils';
-import { GeneratedRow, GenPipeline } from '../types';
+import { GenPipeline, GenSandboxRow } from '../types';
 
 interface GeneratedTableRow {
   element_id: string;
+  text?: string | null;
   predicted?: string | null;
   raw: string;
   error?: string | null;
@@ -39,7 +40,14 @@ const scrollableCell = (content: string | null | undefined) => (
 );
 
 const generatedColumns: readonly Column<GeneratedTableRow>[] = [
-  { name: 'Element', key: 'element_id', resizable: true, width: '12%' },
+  { name: 'Element', key: 'element_id', resizable: true, width: '10%' },
+  {
+    name: 'Text',
+    key: 'text',
+    resizable: true,
+    width: '35%',
+    renderCell: ({ row }) => scrollableCell(row.text),
+  },
   {
     name: 'Predicted',
     key: 'predicted',
@@ -56,7 +64,7 @@ const generatedColumns: readonly Column<GeneratedTableRow>[] = [
     name: 'Raw output',
     key: 'raw',
     resizable: true,
-    width: '40%',
+    width: '25%',
     renderCell: ({ row }) => scrollableCell(row.raw),
   },
   {
@@ -89,7 +97,7 @@ export const GenPage: FC = () => {
   // sandbox
   const { sandboxGenPipeline } = useSandboxGenPipeline(projectName);
   const [sandboxN, setSandboxN] = useState(5);
-  const [sandboxRows, setSandboxRows] = useState<GeneratedRow[] | null>(null);
+  const [sandboxRows, setSandboxRows] = useState<GenSandboxRow[] | null>(null);
   const [sandboxNa, setSandboxNa] = useState<number>(0);
   const [sandboxLoading, setSandboxLoading] = useState(false);
 

@@ -201,6 +201,8 @@ def test_generate_pipelines(
         # the context column tag is filled with the element's value
         assert all("[[dataset_guid]]" not in row["prompt"] for row in sandbox["rows"])
         assert all("source " in row["prompt"] for row in sandbox["rows"])
+        # the text of the element comes with each row
+        assert all(row["text"] and row["text"] in row["prompt"] for row in sandbox["rows"])
 
         # run on the dataset: the dead endpoint fails every call, the run is an
         # error (the task runs eagerly in tests, so the route reports it)

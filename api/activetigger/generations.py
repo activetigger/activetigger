@@ -31,6 +31,7 @@ from activetigger.datamodels import (
     GenPipelineOut,
     GenRunOut,
     GenSandboxOut,
+    GenSandboxRow,
     JsonKeyParams,
     PostprocessStep,
     RegexAssignParams,
@@ -449,9 +450,9 @@ class Generations:
         """
         pipeline, params, steps, api_key = self.load_pipeline(pipeline_id)
 
-        def run(item) -> GeneratedRow:
+        def run(item) -> GenSandboxRow:
             element_id, row = item
-            return self.run_on_row(
+            result = self.run_on_row(
                 row,
                 str(element_id),
                 pipeline.prompt,
@@ -465,6 +466,7 @@ class Generations:
                 multilabel,
                 timeout=SANDBOX_TIMEOUT,
             )
+            return GenSandboxRow(**result.model_dump(), text=str(row["text"]))
 
         # in parallel: the request lasts one call, not their sum
         with ThreadPoolExecutor(max_workers=max(1, len(df))) as executor:
@@ -487,7 +489,7 @@ class Generations:
         for raw in raws:
             predicted, error = Generations.apply_postprocess(raw, steps, labels, multilabel)
             rows.append(
-                GeneratedRow(element_id="", prompt="", raw=raw, predicted=predicted, error=error)
+                GenSandboxRow(element_id="", prompt="", raw=raw, predicted=predicted, error=error)
             )
         return GenSandboxOut(rows=rows, n_na=sum(1 for r in rows if r.predicted is None))
 

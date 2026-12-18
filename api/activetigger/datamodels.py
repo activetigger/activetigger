@@ -708,8 +708,16 @@ class GenSandboxRequest(BaseModel):
     scheme: str | None = None
 
 
+class GenSandboxRow(GeneratedRow):
+    """
+    Sandbox row, with the text of the element
+    """
+
+    text: str | None = None
+
+
 class GenSandboxOut(BaseModel):
-    rows: list[GeneratedRow]
+    rows: list[GenSandboxRow]
     n_na: int
 
 
