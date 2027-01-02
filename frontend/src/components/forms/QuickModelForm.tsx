@@ -3,6 +3,7 @@ import { Controller, SubmitHandler, useForm } from 'react-hook-form';
 import Select from 'react-select';
 import { useTrainQuickModel } from '../../core/api';
 import { useNotifications } from '../../core/notifications';
+import { useAppContext } from '../../core/useAppContext';
 import { getRandomName, pickDefaultQuickModelFeature } from '../../core/utils';
 import { QuickModelInModel } from '../../types';
 import { ButtonNewFeature } from '../ButtonNewFeature';
@@ -27,6 +28,10 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
   setDisplayNewModel,
 }) => {
   const { notify } = useNotifications();
+  // the hyperparameter search is only offered in experimental mode
+  const {
+    appContext: { developmentMode },
+  } = useAppContext();
 
   // hooks to update
   const { trainQuickModel } = useTrainQuickModel(projectSlug, currentScheme);
@@ -49,8 +54,8 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
       alpha: 1,
       n_estimators: 500,
       max_features: null,
-      optimize: false,
     },
+    optimize: false,
     balance_classes: false,
     cv10: false,
     test_size: 0.2,
@@ -65,6 +70,9 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
 
   // state for the model selected to modify parameters
   const selectedModel = watch('model');
+  // the search picks the value of the tuned parameter: its field is locked
+  const optimize = developmentMode && !!watch('optimize');
+  const tunedHint = optimize && <span className="explanations"> (set by the search)</span>;
 
   // action when form validated
   const onSubmit: SubmitHandler<QuickModelInModel> = async (formData) => {
@@ -80,7 +88,7 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
       });
       return;
     }
-    await trainQuickModel(formData);
+    await trainQuickModel({ ...formData, optimize });
     setDisplayNewModel(false);
   };
 
@@ -146,19 +154,22 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
             <option key={e}>{e}</option>
           ))}{' '}
         </select>
-        <label htmlFor="optimize" className="d-block">
-          <input type="checkbox" id="optimize" {...register('params.optimize')} /> Optimize{' '}
-          hyperparameters
-        </label>
+        {developmentMode && (
+          <label htmlFor="optimize" className="d-block">
+            <input type="checkbox" id="optimize" {...register('optimize')} /> Optimize
+            hyperparameters (experimental: cross-validated search, slower)
+          </label>
+        )}
         {
           //generate_config(selectedQuickModel)
           (selectedModel == 'logistic-l2' && (
             <div key="logistic-l2">
-              <label htmlFor="costLogL2">Cost</label>
+              <label htmlFor="costLogL2">Cost{tunedHint}</label>
               <input
                 type="number"
                 step="1"
                 id="logistic-l2"
+                readOnly={optimize}
                 {...register('params.costLogL2', { valueAsNumber: true })}
               ></input>
               <label htmlFor="balance_classes">
@@ -169,22 +180,24 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
           )) ||
             (selectedModel == 'knn' && (
               <div key="knn">
-                <label htmlFor="n_neighbors">Number of neighbors</label>
+                <label htmlFor="n_neighbors">Number of neighbors{tunedHint}</label>
                 <input
                   type="number"
                   step="1"
                   id="n_neighbors"
+                  readOnly={optimize}
                   {...register('params.n_neighbors', { valueAsNumber: true })}
                 ></input>
               </div>
             )) ||
             (selectedModel == 'logistic-l1' && (
               <div key="logistic-l1">
-                <label htmlFor="costLogL1">Cost</label>
+                <label htmlFor="costLogL1">Cost{tunedHint}</label>
                 <input
                   type="number"
                   step="1"
                   id="logistic-l1"
+                  readOnly={optimize}
                   {...register('params.costLogL1', { valueAsNumber: true })}
                 ></input>
                 <label htmlFor="balance_classes">
@@ -195,10 +208,11 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
             )) ||
             (selectedModel == 'multi_naivebayes' && (
               <div key="multi_naivebayes">
-                <label htmlFor="alpha">Alpha</label>
+                <label htmlFor="alpha">Alpha{tunedHint}</label>
                 <input
                   type="number"
                   id="alpha"
+                  readOnly={optimize}
                   {...register('params.alpha', { valueAsNumber: true })}
                 ></input>
                 <label htmlFor="fit_prior">
@@ -216,11 +230,12 @@ export const QuickModelForm: FC<QuickModelFormProps> = ({
                   id="n_estimators"
                   {...register('params.n_estimators', { valueAsNumber: true })}
                 ></input>
-                <label htmlFor="max_features">Max features</label>
+                <label htmlFor="max_features">Max features{tunedHint}</label>
                 <input
                   type="number"
                   step="1"
                   id="max_features"
+                  readOnly={optimize}
                   {...register('params.max_features', { valueAsNumber: true })}
                 ></input>
                 <label htmlFor="balance_classes">

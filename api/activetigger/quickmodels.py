@@ -25,6 +25,7 @@ from task_manager.tasks.train_ml_task import TrainMLMultiClassInputs, TrainMLTas
 from activetigger.config import config
 from activetigger.data import Data
 from activetigger.datamodels import (
+    HyperparameterSearchModel,
     KnnParams,
     LMComputingOutModel,
     LogisticL1Params,
@@ -129,6 +130,9 @@ class QuickModels:
         test_size: float = 0.2,
         retrain: bool = False,
         texts: pd.Series | None = None,
+        optimize: bool = False,
+        dichotomize: str | None = None,
+        search: HyperparameterSearchModel | None = None,
     ) -> str:
         """
         Add a new quickmodel for a user and a scheme
@@ -147,8 +151,6 @@ class QuickModels:
         # default parameters
         if model_params is None:
             model_params = self.available_models[model_type].model_dump()
-        optimize = bool(model_params.get("optimize"))
-        model_params = {k: v for k, v in model_params.items() if k != "optimize"}
         if model_type in MODELS_WITHOUT_BALANCE:
             balance_classes = False
 
@@ -183,6 +185,8 @@ class QuickModels:
             test_size=test_size,
             retrain=retrain,
             optimize=optimize,
+            search=search,
+            dichotomize=dichotomize,
             random_seed=config.random_seed,
             dataset="train",
         )
@@ -193,14 +197,18 @@ class QuickModels:
         """
         Add computed model in the database
         """
-        model_path = self.path.joinpath(computing_task.inputs.name)
-        with open(model_path / "model.pkl", "rb") as file:
-            final_params = pickle.load(file).model_params
+        inputs = computing_task.inputs
+        model_path = self.path.joinpath(inputs.name)
+        metrics = self._load_metrics(model_path) or {}
         params = {
-            **computing_task.inputs.model_params,
-            **final_params,
-            "exclude_labels": computing_task.inputs.exclude_labels,
+            **inputs.model_params,
+            **(metrics.get("model_params") or {}),
+            "exclude_labels": inputs.exclude_labels,
+            "optimize": metrics.get("search") is not None,
+            "search": metrics.get("search"),
         }
+        if inputs.dichotomize is not None:
+            params["dichotomize"] = inputs.dichotomize
 
         self.language_models_service.add_model(
             kind="quickmodel",
@@ -216,14 +224,23 @@ class QuickModels:
         )
 
     @staticmethod
+    def _load_metrics(model_path: Path) -> dict[str, Any] | None:
+        """
+        Metrics file written by the training task
+        """
+        try:
+            with open(model_path / "metrics_training.json") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
     def _history_point(model_path: Path) -> dict[str, Any] | None:
         """
         Summary of the scores of the training just finished
         """
-        try:
-            with open(model_path / "metrics_training.json") as f:
-                metrics = json.load(f)
-        except (OSError, ValueError):
+        metrics = QuickModels._load_metrics(model_path)
+        if metrics is None:
             return None
 
         def summary(scores: dict | None) -> dict[str, float | None] | None:
@@ -275,6 +292,20 @@ class QuickModels:
             with open(path / "model.pkl", "rb") as file:
                 sm: QuickModelComputed = pickle.load(file)
             return sm
+
+    def get_dichotomize(self, name: str, sm: QuickModelComputed) -> str | None:
+        """
+        Label a model was dichotomized on (database fallback for older models)
+        """
+        if hasattr(sm, "dichotomize"):
+            return sm.dichotomize
+        value = sm.model_params.get("dichotomize")
+        if value is None:
+            db_params = self.language_models_service.get_model_db_parameters(
+                self.project_slug, name
+            )
+            value = (db_params or {}).get("dichotomize")
+        return value
 
     def get_prediction(self, name: str) -> DataFrame:
         """

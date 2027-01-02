@@ -153,10 +153,16 @@ def get_quickmodel(
     test_rights(ProjectAction.GET, current_user.username, project.name)
     try:
         sm = project.quickmodels.get(name)
+        params = dict(sm.model_params)
+        dichotomize = project.quickmodels.get_dichotomize(name, sm)
+        if dichotomize is not None:
+            params["dichotomize"] = dichotomize
         return QuickModelOutModel(
             name=sm.name,
             model=sm.model_type,
-            params=sm.model_params,
+            params=params,
+            optimize=getattr(sm, "optimize", False),
+            search=getattr(sm, "search", None),
             features=sm.features,
             statistics_train=sm.statistics_train,
             statistics_test=sm.statistics_test,

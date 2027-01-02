@@ -5131,6 +5131,30 @@ export interface components {
      * @description Request Quickmodel
      *     TODO : model for parameters
      */
+    /**
+     * HyperparameterSearchModel
+     * @description Outcome of the hyperparameter search of a quickmodel
+     */
+    HyperparameterSearchModel: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'tuned' | 'skipped';
+      /** Reason */
+      reason?: string | null;
+      /**
+       * Best Params
+       * @default {}
+       */
+      best_params: {
+        [key: string]: unknown;
+      };
+      /** Best Score */
+      best_score?: number | null;
+      /** Cv */
+      cv?: number | null;
+    };
     QuickModelInModel: {
       /** Name */
       name: string;
@@ -5151,6 +5175,11 @@ export interface components {
       standardize: boolean | null;
       /** Dichotomize */
       dichotomize?: string | null;
+      /**
+       * Optimize
+       * @default false
+       */
+      optimize: boolean;
       /**
        * Cv10
        * @default false
@@ -5213,6 +5242,12 @@ export interface components {
        * @default []
        */
       exclude_labels: string[];
+      /**
+       * Optimize
+       * @default false
+       */
+      optimize: boolean;
+      search?: components['schemas']['HyperparameterSearchModel'] | null;
       /**
        * History
        * @default []

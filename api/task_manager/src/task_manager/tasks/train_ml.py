@@ -13,6 +13,7 @@ import pandas as pd
 from activetigger.config import config
 from activetigger.datamodels import (
     EventsDict,
+    HyperparameterSearchModel,
     KnnParams,
     LogisticL1Params,
     LogisticL2Params,
@@ -26,17 +27,20 @@ from activetigger.monitoring import TaskTimer
 from celery.exceptions import TaskRevokedError
 from joblib import parallel_config
 from scipy.stats import entropy
-from sklearn.base import BaseEstimator
+from sklearn.base import BaseEstimator, clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import (
-    GridSearchCV,
     KFold,
+    ParameterGrid,
+    StratifiedKFold,
     cross_val_predict,
+    cross_val_score,
 )
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.neighbors import KNeighborsClassifier
 
+from task_manager import config as task_config
 from task_manager.task_input import TaskInputs
 
 
@@ -60,6 +64,9 @@ class TrainMLMultiClassInputs(TaskInputs[str]):
     test_size: float = 0.2
     retrain: bool = False
     optimize: bool = False
+    # outcome of an earlier search, kept when retraining with the tuned values
+    search: HyperparameterSearchModel | None = None
+    dichotomize: str | None = None
     random_seed: int = 42
     dataset: str = "train"
 
@@ -75,7 +82,16 @@ PARAM_GRIDS = {
 }
 
 
-MIN_ANNOTATIONS_PER_CLASS = 10
+# smallest class size (train split) for which the search is run
+MIN_ANNOTATIONS_PER_CLASS = 3
+
+# saga needs far more than the default 100 iterations to converge
+L1_MAX_ITER = 1000
+
+# lighter random forest during the search; the final fit keeps the requested size
+SEARCH_RF_ESTIMATORS = 100
+SEARCH_RF_FOLDS = 5
+RF_MAX_FEATURES_CAP = 256
 
 
 SKLEARN_TO_PYDANTIC = {
@@ -109,6 +125,7 @@ def build_model(
                 solver="saga",
                 l1_ratio=1.0,
                 C=p_l1.costLogL1,
+                max_iter=L1_MAX_ITER,
                 class_weight=class_weight,
                 random_state=seed,
             ),
@@ -148,17 +165,20 @@ def build_model(
     raise ValueError(f"Unknown model type: {model_type}")
 
 
-def _randomforest_grid(n_features: int, max_candidate: int = 256) -> dict[str, list]:
-    """Candidate max_features values (mtry), derived from the feature count"""
+def _randomforest_grid(n_features: int) -> dict[str, list]:
+    """Candidate max_features values (mtry): sqrt, log2 and a third of the features"""
     candidates = [
-        max(1, int(n_features**0.5)),
-        max(1, int(math.log2(n_features))) if n_features > 1 else 1,
-        max(1, int(n_features / 3)),
-        n_features,
+        int(n_features**0.5),
+        int(math.log2(n_features)) if n_features > 1 else 1,
+        n_features // 3,
     ]
-    ceiling = min(n_features, max_candidate)
-    values = sorted({v for v in candidates if 1 <= v <= ceiling})
-    return {"max_features": values}
+    ceiling = min(n_features, RF_MAX_FEATURES_CAP)
+    return {"max_features": sorted({min(max(1, v), ceiling) for v in candidates})}
+
+
+def search_n_jobs() -> int:
+    """Cores for one search, so that concurrent CPU workers do not oversubscribe"""
+    return max(1, (os.cpu_count() or 1) // task_config.cpu_worker_concurrency)
 
 
 def optimize_hyperparameters(
@@ -167,43 +187,71 @@ def optimize_hyperparameters(
     Y_train: pd.Series,
     balance_classes: bool,
     cv: int = 10,
-    n_jobs: int = -1,
+    n_jobs: int | None = None,
     model_params: dict | None = None,
     min_per_class: int = MIN_ANNOTATIONS_PER_CLASS,
-) -> dict:
-    """Grid-search the best hyperparameters, or {} if the data is too small"""
-    model_params = model_params if model_params is not None else {}
+    check_cancelled: Callable[[], None] | None = None,
+) -> HyperparameterSearchModel:
+    """Grid-search the best hyperparameters (f1 macro), or report why it was skipped"""
+    model_params = dict(model_params) if model_params is not None else {}
+
+    def skipped(reason: str) -> HyperparameterSearchModel:
+        return HyperparameterSearchModel(status="skipped", reason=reason)
 
     if model_type == "randomforest":
         param_grid = _randomforest_grid(X_train.shape[1])
+        cv = min(cv, SEARCH_RF_FOLDS)
+        n_estimators = model_params.get("n_estimators") or SEARCH_RF_ESTIMATORS
+        model_params["n_estimators"] = min(int(n_estimators), SEARCH_RF_ESTIMATORS)
     elif model_type in PARAM_GRIDS:
         param_grid = PARAM_GRIDS[model_type]
     else:
-        return {}
+        return skipped(f"no search available for {model_type}")
 
     counts = Y_train.value_counts()
-    if len(counts) < 2 or counts.min() < min_per_class:
-        return {}
-
+    if len(counts) < 2:
+        return skipped("fewer than 2 classes in the training split")
+    if counts.min() < min_per_class:
+        return skipped(
+            f"class '{counts.idxmin()}' has {int(counts.min())} annotations in the training "
+            f"split (minimum {min_per_class})"
+        )
     cv = min(cv, int(counts.min()))
 
     base_estimator, _ = build_model(model_type, model_params, balance_classes)
     if base_estimator.get_params().get("n_jobs") is not None:
         base_estimator.set_params(n_jobs=1)
+    folds = StratifiedKFold(n_splits=cv, shuffle=True, random_state=config.random_seed)
+    n_jobs = n_jobs if n_jobs is not None else search_n_jobs()
 
-    search = GridSearchCV(
-        estimator=base_estimator,
-        param_grid=param_grid,
-        scoring="f1_macro",
-        cv=cv,
-        n_jobs=n_jobs,
-        refit=False,
-    )
+    # one candidate at a time, so that the search can be cancelled in between
+    best_params: dict | None = None
+    best_score = -math.inf
     with parallel_config(backend="threading"):
-        search.fit(X_train, Y_train)
+        for candidate in ParameterGrid(param_grid):
+            if check_cancelled is not None:
+                check_cancelled()
+            scores = cross_val_score(
+                clone(base_estimator).set_params(**candidate),
+                X_train,
+                Y_train,
+                scoring="f1_macro",
+                cv=folds,
+                n_jobs=n_jobs,
+            )
+            score = float(np.mean(scores))
+            if score > best_score:
+                best_score, best_params = score, candidate
+    if best_params is None:
+        return skipped("no candidate could be fitted")
 
     rename = SKLEARN_TO_PYDANTIC[model_type]
-    return {rename.get(k, k): v for k, v in search.best_params_.items()}
+    return HyperparameterSearchModel(
+        status="tuned",
+        best_params={rename.get(k, k): v for k, v in best_params.items()},
+        best_score=round(best_score, 4),
+        cv=cv,
+    )
 
 
 class TrainMLMultiClass:
@@ -236,6 +284,8 @@ class TrainMLMultiClass:
         self.work_path = inputs.path.joinpath(f"{inputs.name}.tmp")
         self.retrain = inputs.retrain
         self.optimize = inputs.optimize
+        self.dichotomize = inputs.dichotomize
+        self.search: HyperparameterSearchModel | None = inputs.search
         self.scheme = inputs.scheme
         self.features = inputs.features
         self.labels = inputs.labels
@@ -371,6 +421,9 @@ class TrainMLMultiClass:
             exclude_labels=self.exclude_labels,
             test_size=self.test_size,
             retrain=self.retrain,
+            optimize=self.search is not None,
+            dichotomize=self.dichotomize,
+            search=self.search,
             proba=proba,
             statistics_train=metrics_train,
             statistics_test=metrics_test,
@@ -388,6 +441,8 @@ class TrainMLMultiClass:
                     "trainvalid": metrics_test.model_dump(mode="json"),
                     "cv10": statistics_cv10.model_dump(mode="json") if statistics_cv10 else None,
                     "n_tags": len(self.Y_f),
+                    "model_params": self.model_params,
+                    "search": self.search.model_dump() if self.search else None,
                 },
                 file,
             )
@@ -427,17 +482,22 @@ class TrainMLMultiClass:
 
         if self.optimize:
             task_timer.start("hyperparameters")
-            best_params = optimize_hyperparameters(
+            self.search = optimize_hyperparameters(
                 self.model_type,
                 X_train,
                 Y_train,
                 self.balance_classes,
                 model_params=self.model_params,
+                check_cancelled=self._check_cancelled,
             )
-            if best_params:
+            if self.search.status == "tuned":
                 self.model, self.model_params = build_model(
-                    self.model_type, {**self.model_params, **best_params}, self.balance_classes
+                    self.model_type,
+                    {**self.model_params, **self.search.best_params},
+                    self.balance_classes,
                 )
+            else:
+                print(f"Hyperparameter search skipped: {self.search.reason}")
             task_timer.stop("hyperparameters")
 
         self._check_cancelled()

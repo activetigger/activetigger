@@ -670,3 +670,21 @@ const SCHEME_STEP_LABELS: Record<string, string> = {
 };
 
 export const stepLabel = (name: string): string => SCHEME_STEP_LABELS[name] || name;
+
+type HyperparameterSearch = {
+  status: 'tuned' | 'skipped';
+  reason?: string | null;
+  best_score?: number | null;
+  cv?: number | null;
+};
+
+// one-line summary of the hyperparameter search of a quickmodel
+export function describeHyperparameterSearch(
+  optimize?: boolean,
+  search?: HyperparameterSearch | null,
+): string {
+  if (!optimize) return 'No';
+  if (!search) return 'Requested';
+  if (search.status === 'skipped') return `Skipped: ${search.reason ?? 'unknown reason'}`;
+  return `Tuned (${search.cv}-fold F1 macro ${search.best_score})`;
+}

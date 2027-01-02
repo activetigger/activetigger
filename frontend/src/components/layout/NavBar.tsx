@@ -4,7 +4,7 @@ import { HiInbox, HiOutlineInbox } from 'react-icons/hi';
 import { IoMdLogIn, IoMdLogOut } from 'react-icons/io';
 import { Link, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
-import logo from '../../assets/at-noel.png';
+import logo from '../../assets/at.png';
 import { useGetInbox } from '../../core/api';
 import { useNotifications } from '../../core/notifications';
 import { useAppContext } from '../../core/useAppContext';

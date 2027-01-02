@@ -33,6 +33,7 @@ from activetigger.datamodels import (
     EvalSetDataModel,
     EvalSetImageModel,
     GenRunRequest,
+    HyperparameterSearchModel,
     ImageModelModel,
     NerModelModel,
     NextInModel,
@@ -602,10 +603,12 @@ class Project:
         username: str,
         n_min_annotated: int = 3,
         retrain: bool = False,
+        search: HyperparameterSearchModel | None = None,
     ) -> str:
         """
         Build all the information before calling the quickmodel computation
         retrain : if True, will delete the previous model with the same name
+        search : outcome of an earlier hyperparameter search to keep (retrain)
         """
         # Tests
         availabe_schemes = self.schemes.available()
@@ -636,9 +639,9 @@ class Project:
             params = None
         else:
             params = dict(quickmodel.params)
-        # add information on the target of the model
-        if quickmodel.dichotomize is not None and params is not None:
-            params["dichotomize"] = quickmodel.dichotomize
+        # older clients send the flag inside the params
+        legacy_optimize = bool(params.pop("optimize", False)) if params is not None else False
+        optimize = quickmodel.optimize or legacy_optimize
 
         # get data
         df_features = self.features.get(quickmodel.features, dataset=["train"])
@@ -676,6 +679,9 @@ class Project:
             test_size=quickmodel.test_size,
             retrain=retrain,
             texts=self.data.train["text"] if self.data.train is not None else None,
+            optimize=optimize,
+            dichotomize=quickmodel.dichotomize,
+            search=search,
         )
         return task
 
@@ -685,6 +691,9 @@ class Project:
         """
         # Get old model parameters in a QuickModelInModel
         model = self.quickmodels.get(name)
+        # a tuned search is kept as is, a skipped one is tried again
+        search = getattr(model, "search", None)
+        search_again = search is not None and search.status == "skipped"
         quickmodel = QuickModelInModel(
             name=name,
             scheme=scheme,
@@ -692,13 +701,16 @@ class Project:
             features=model.features,
             params=model.model_params,
             standardize=model.standardize,
-            dichotomize=model.model_params.get("dichotomize", None),
+            dichotomize=self.quickmodels.get_dichotomize(name, model),
             cv10=model.cv10,
             balance_classes=model.balance_classes,
             exclude_labels=model.exclude_labels,
             test_size=model.test_size,
+            optimize=search_again,
         )
-        return self.start_train_quickmodel_task(quickmodel, username, retrain=True)
+        return self.start_train_quickmodel_task(
+            quickmodel, username, retrain=True, search=None if search_again else search
+        )
 
     def get_model_prediction(self, type: str, name: str) -> pd.DataFrame:
         """

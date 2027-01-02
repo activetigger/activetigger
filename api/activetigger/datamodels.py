@@ -989,6 +989,18 @@ class BertopicComputing(ProcessComputing):
     force_compute_embeddings: bool
 
 
+class HyperparameterSearchModel(BaseModel):
+    """
+    Outcome of the hyperparameter search of a quickmodel
+    """
+
+    status: Literal["tuned", "skipped"]
+    reason: str | None = None
+    best_params: dict[str, Any] = {}
+    best_score: float | None = None
+    cv: int | None = None
+
+
 class QuickModelInModel(BaseModel):
     """
     Request Quickmodel
@@ -1002,6 +1014,7 @@ class QuickModelInModel(BaseModel):
     params: dict[str, str | float | bool | list | None]
     standardize: bool | None = True
     dichotomize: str | None = None
+    optimize: bool = False
     cv10: bool = False
     balance_classes: bool = False
     exclude_labels: list[str] = []
@@ -1050,6 +1063,9 @@ class QuickModelComputed(BaseModel):
     exclude_labels: list[str] = []
     test_size: float = 0.2
     retrain: bool = False
+    optimize: bool = False
+    dichotomize: str | None = None
+    search: HyperparameterSearchModel | None = None
     proba: DataFrame | None = None
     model: BaseEstimator
     statistics_train: MLStatisticsModel | None = None
@@ -1089,6 +1105,8 @@ class QuickModelOutModel(BaseModel):
     statistics_cv10: MLStatisticsModel | None = None
     balance_classes: bool = False
     exclude_labels: list[str] = []
+    optimize: bool = False
+    search: HyperparameterSearchModel | None = None
     history: list[QuickModelHistoryPoint] = []
 
 

@@ -89,6 +89,8 @@ class ModelsService:
         )
         if (len(models) == 1) and retrain:
             models[0].time = datetime.datetime.now(timezone.utc)
+            # keep the runtime flags, refresh the (possibly re-tuned) parameters
+            models[0].parameters = {**(models[0].parameters or {}), **params}
             if history_point is not None:
                 history = _load_history(models[0].statistics)
                 models[0].statistics = json.dumps([*history, history_point])

@@ -20,7 +20,7 @@ import {
 import { useNotifications } from '../core/notifications';
 import { useAppContext } from '../core/useAppContext';
 import { useAuth } from '../core/useAuth';
-import { sortDatesAsStrings } from '../core/utils';
+import { describeHyperparameterSearch, sortDatesAsStrings } from '../core/utils';
 import { MLStatisticsModel } from '../types';
 import { DisplayScores } from './DisplayScores';
 import { DisplayTrainingProcesses } from './DisplayTrainingProcesses';
@@ -303,6 +303,12 @@ export const ImageModelManagement: FC = () => {
               dataset="Train-Eval"
               exclude_labels={currentQuickModelInformations.exclude_labels}
             />
+            {currentQuickModelInformations.search?.status === 'skipped' && (
+              <div className="explanations">
+                ⚠️ Hyperparameter search skipped, manual values used:{' '}
+                {currentQuickModelInformations.search.reason}
+              </div>
+            )}
             <div className="horizontal wrap">
               <button
                 className="btn-secondary-action"
@@ -337,6 +343,12 @@ export const ImageModelManagement: FC = () => {
             {currentQuickModelInformations.statistics_cv10 && (
               <>
                 <h4 className="subsection">Cross Validation results</h4>
+                {currentQuickModelInformations.search?.status === 'tuned' && (
+                  <div className="explanations">
+                    The hyperparameters were tuned on part of these rows: the cross-validation
+                    scores are slightly optimistic, the train-eval scores are not affected.
+                  </div>
+                )}
                 <DisplayScores
                   title="Cross validation CV10"
                   scores={
@@ -446,6 +458,10 @@ export const ImageModelManagement: FC = () => {
                     ', ',
                   ),
                   'Balanced classes': currentQuickModelInformations?.balance_classes,
+                  'Hyperparameter search': describeHyperparameterSearch(
+                    currentQuickModelInformations?.optimize,
+                    currentQuickModelInformations?.search,
+                  ),
                   ...currentQuickModelInformations?.params,
                 } as Record<string, unknown>
               }

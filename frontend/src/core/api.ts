@@ -1350,6 +1350,7 @@ export function useTrainQuickModel(projectSlug: string | null, scheme: string | 
             params: formData.params,
             standardize: false,
             dichotomize: formData.dichotomize,
+            optimize: formData.optimize ?? false,
             cv10: formData.cv10,
             balance_classes: formData.balance_classes,
             exclude_labels: formData.exclude_labels,
