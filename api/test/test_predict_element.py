@@ -3,7 +3,11 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+from transformers import (
+    BertConfig,
+    BertForSequenceClassification,
+    BertTokenizer,  # ty: ignore[possibly-missing-import]
+)
 
 import activetigger.task_registry as tr
 from activetigger.errors import NotFoundError
