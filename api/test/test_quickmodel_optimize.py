@@ -1,5 +1,6 @@
 import json
 from types import SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -161,7 +162,7 @@ def test_retrain_runs_search_again_only_if_skipped(status, search_again):
         quickmodels=SimpleNamespace(get=lambda name: model, get_dichotomize=lambda name, sm: None),
         start_train_quickmodel_task=lambda qm, user, **kw: calls.append((qm, kw)),
     )
-    Project.get_retrain_quickmodel_task(project, "m1", "s1", "root")  # type: ignore[arg-type]
+    Project.get_retrain_quickmodel_task(cast(Project, project), "m1", "s1", "root")
     quickmodel, kwargs = calls[0]
     assert quickmodel.optimize is search_again
     assert kwargs["search"] == (None if search_again else search)
