@@ -33,7 +33,7 @@
     "graphology-types": "^0.24.8",
     "hyparquet": "^1.0.0",
     "hyparquet-compressors": "^1.1.1",
-    "lodash": "^4.17.21",
+    "lodash": "^4.18.1",
     "marked": "^16.0.0",
     "openapi-fetch": "^0.10.2",
     "papaparse": "^5.7.1",
