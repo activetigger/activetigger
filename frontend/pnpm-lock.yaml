@@ -72,8 +72,8 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1
       lodash:
-        specifier: ^4.17.21
-        version: 4.17.21
+        specifier: ^4.18.1
+        version: 4.18.1
       marked:
         specifier: ^16.0.0
         version: 16.4.2
@@ -2245,8 +2245,8 @@ packages:
   lodash.sortby@4.7.0:
     resolution: {integrity: sha512-HDWXG8isMntAyRF5vZ7xKuEvOhT4AhlRt/3czTSjvGUxjYCBVRQY48ViDHyfYz9VIoBkW4TMGQNapx+l3RUwdA==}
 
-  lodash@4.17.21:
-    resolution: {integrity: sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==}
+  lodash@4.18.1:
+    resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
 
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
@@ -4080,7 +4080,7 @@ snapshots:
       '@babel/traverse': 7.23.2
       '@babel/types': 7.17.0
       javascript-natural-sort: 0.7.1
-      lodash: 4.17.21
+      lodash: 4.18.1
       prettier: 3.4.2
     transitivePeerDependencies:
       - supports-color
@@ -5683,7 +5683,7 @@ snapshots:
 
   lodash.sortby@4.7.0: {}
 
-  lodash@4.17.21: {}
+  lodash@4.18.1: {}
 
   longest-streak@3.1.0: {}
 
@@ -7020,61 +7020,61 @@ snapshots:
 
   victory-area@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
       victory-vendor: 37.3.5
 
   victory-axis@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-bar@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
       victory-vendor: 37.3.5
 
   victory-box-plot@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
       victory-vendor: 37.3.5
 
   victory-brush-container@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-core: 37.3.5(react@18.3.1)
 
   victory-brush-line@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-core: 37.3.5(react@18.3.1)
 
   victory-candlestick@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-canvas@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-bar: 37.3.5(react@18.3.1)
       victory-core: 37.3.5(react@18.3.1)
 
   victory-chart@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-axis: 37.3.5(react@18.3.1)
@@ -7084,14 +7084,14 @@ snapshots:
 
   victory-core@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-vendor: 37.3.5
 
   victory-create-container@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-brush-container: 37.3.5(react@18.3.1)
       victory-core: 37.3.5(react@18.3.1)
@@ -7102,19 +7102,19 @@ snapshots:
 
   victory-cursor-container@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-errorbar@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-group@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-core: 37.3.5(react@18.3.1)
@@ -7122,7 +7122,7 @@ snapshots:
 
   victory-histogram@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-bar: 37.3.5(react@18.3.1)
@@ -7131,53 +7131,53 @@ snapshots:
 
   victory-legend@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-line@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
       victory-vendor: 37.3.5
 
   victory-pie@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
       victory-vendor: 37.3.5
 
   victory-polar-axis@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-scatter@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-selection-container@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-shared-events@37.3.5(react@18.3.1):
     dependencies:
       json-stringify-safe: 5.0.1
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-core: 37.3.5(react@18.3.1)
 
   victory-stack@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-core: 37.3.5(react@18.3.1)
@@ -7185,7 +7185,7 @@ snapshots:
 
   victory-tooltip@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
@@ -7209,7 +7209,7 @@ snapshots:
   victory-voronoi-container@37.3.5(react@18.3.1):
     dependencies:
       delaunay-find: 0.0.6
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       react-fast-compare: 3.2.2
       victory-core: 37.3.5(react@18.3.1)
@@ -7218,13 +7218,13 @@ snapshots:
   victory-voronoi@37.3.5(react@18.3.1):
     dependencies:
       d3-voronoi: 1.1.4
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
   victory-zoom-container@37.3.5(react@18.3.1):
     dependencies:
-      lodash: 4.17.21
+      lodash: 4.18.1
       react: 18.3.1
       victory-core: 37.3.5(react@18.3.1)
 
