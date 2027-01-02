@@ -59,7 +59,7 @@
     "sigma": "^3.0.1",
     "sortablejs": "^1.15.3",
     "streamsaver": "^2.0.6",
-    "styled-components": "^6.1.15",
+    "styled-components": "^6.7.0",
     "tiktoken": "^1.0.18",
     "usehooks-ts": "^3.1.1",
     "victory": "^37.0.2",
