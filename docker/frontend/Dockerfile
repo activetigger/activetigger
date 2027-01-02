@@ -1,10 +1,10 @@
-ARG NODE_VERSION="22.13.1"
+ARG NODE_VERSION="24"
 FROM node:${NODE_VERSION} AS build
 
 WORKDIR /frontend
 
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci
 
 COPY frontend/ ./
 

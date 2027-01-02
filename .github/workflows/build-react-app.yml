@@ -52,7 +52,7 @@ jobs:
         with:
           # Version Spec of the version to use.  Examples: 12.x, 10.15.1, >=10.15.0
 
-          node-version: 20
+          node-version-file: frontend/.nvmrc
 
       # Runs a single command using the runners shell
 
@@ -65,7 +65,7 @@ jobs:
 
           cd frontend
 
-          npm i
+          npm ci
 
           npm run build -- --base=/
 
